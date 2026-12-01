@@ -886,6 +886,8 @@ model Product {
   name               String
   sku                String
   category           String                  @default("Other")
+  costPriceMinor     BigInt                  @default(0)
+  packageSize        Int                     @default(1)
   priceMinor         BigInt
   active             Boolean                 @default(true)
   productionClass    ProductProductionClass?
