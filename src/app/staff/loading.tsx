@@ -1,0 +1,1 @@
+export default function Loading(){return <section className="staff-section-loading" role="status" aria-live="polite" aria-busy="true"><p>Loading section…</p><div className="staff-loading-title"/><div className="staff-loading-cards"><i/><i/><i/></div><div className="staff-loading-panel"><i/><i/><i/><i/></div></section>}

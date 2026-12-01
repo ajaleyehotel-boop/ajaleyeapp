@@ -1,0 +1,42 @@
+import { defaultPaymentPoint } from "@/lib/staff-rules";
+import {destinationForProduct} from "@/lib/production-policy";
+import { randomUUID } from "node:crypto";
+import { NextResponse } from "next/server";
+import { jwtVerify } from "jose";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { getStaffContext } from "@/lib/staff-access";
+const schema=z.object({idempotencyKey:z.string().uuid(),verificationToken:z.string(),shiftId:z.string().optional(),occurredAt:z.string().datetime(),deviceId:z.string().min(1).max(80),serviceLocation:z.enum(["ROOM","INDOOR_BAR","LOUNGE","WALK_IN","HALL"]),tableId:z.string().optional(),reservationId:z.string().optional(),hallId:z.string().optional(),specialRequests:z.string().trim().max(200).optional(),intendedPaymentPoint:z.enum(["RECEPTION","INDOOR_BAR","LOUNGE"]),items:z.array(z.object({productId:z.string().min(1),quantity:z.number().int().min(1).max(99),destination:z.enum(["KITCHEN","INDOOR_BAR","LOUNGE"])})).min(1).max(50)});
+export async function POST(request:Request){
+ const c=await getStaffContext();if(!c?.allowed.includes("new"))return NextResponse.json({error:"Sign in at an authorized POS centre."},{status:403});
+ const parsed=schema.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Check order, location and payment point."},{status:400});const data=parsed.data;
+ try{
+  const{payload}=await jwtVerify(data.verificationToken,new TextEncoder().encode(process.env.AUTH_SECRET),{algorithms:["HS256"]});
+  if(payload.purpose!=="ORDER"||typeof payload.staffId!=="string"||!payload.jti||payload.posAccountId!==c.user.id||payload.propertyId!==c.user.propertyId||payload.deviceId!==data.deviceId||new Date(data.occurredAt).getTime()>Date.now()+300000)throw Error("VERIFY");
+  const actor=await prisma.user.findUnique({where:{id:payload.staffId},include:{outlets:true}});
+  if(!actor?.active||actor.propertyId!==c.user.propertyId||actor.permissions.includes("pos.login")||!actor.permissions.some(p=>["*","order.create"].includes(p))||!actor.outlets.length)throw Error("VERIFY");
+  const prior=await prisma.order.findUnique({where:{idempotencyKey:data.idempotencyKey}});
+  if(prior){if(prior.staffId!==actor.id||prior.originDevice!==data.deviceId)throw Error("VERIFY");return NextResponse.json({id:prior.id,reference:prior.reference})}
+  const result=await prisma.$transaction(async tx=>{
+   if(await tx.auditLog.findFirst({where:{userId:actor.id,action:"CREATE_ORDER",after:{path:["verificationId"],equals:payload.jti}}}))throw Error("VERIFY");
+   const items=new Map(data.items.map(i=>[i.productId,i]));if(items.size!==data.items.length)throw Error("ITEMS");
+   const products=await tx.product.findMany({where:{propertyId:c.user.propertyId,active:true,id:{in:[...items.keys()]}}});if(products.length!==items.size)throw Error("ITEMS");
+   const type=data.serviceLocation==="INDOOR_BAR"?"BAR":data.serviceLocation==="LOUNGE"?"LOUNGE":data.serviceLocation==="ROOM"||data.serviceLocation==="HALL"?"HOTEL":c.user.staffId==="IBR-01"?"BAR":c.user.staffId==="LNG-01"?"LOUNGE":"HOTEL";
+   const outlet=await tx.outlet.findFirst({where:{propertyId:c.user.propertyId,type}});if(!outlet)throw Error("LOCATION");
+   if(data.tableId&&data.serviceLocation!=="LOUNGE")throw Error("LOCATION");
+   if(data.tableId&&!await tx.diningTable.findFirst({where:{id:data.tableId,outletId:outlet.id,status:{not:"OUT_OF_SERVICE"}}}))throw Error("LOCATION");
+   if(data.serviceLocation==="LOUNGE"&&!data.tableId)throw Error("LOCATION");
+   const reservation=data.reservationId?await tx.reservation.findFirst({where:{id:data.reservationId,status:"CHECKED_IN",room:{outlet:{propertyId:c.user.propertyId}}}}):null;
+   if(data.serviceLocation==="ROOM"&&!reservation)throw Error("LOCATION");
+   if(data.serviceLocation==="HALL"&&!await tx.hallBooking.findFirst({where:{id:data.hallId,propertyId:c.user.propertyId,status:"CONFIRMED"}}))throw Error("LOCATION");
+   const expectedPoint=defaultPaymentPoint(data.serviceLocation);
+   if(data.intendedPaymentPoint!==expectedPoint&&!actor.permissions.includes("*")&&!actor.permissions.includes("order.route_payment"))throw Error("ROUTING");
+   const subtotal=products.reduce((s,p)=>s+Number(p.priceMinor)*items.get(p.id)!.quantity,0);
+   const lines=products.map(p=>{const line=items.get(p.id)!;const destination=destinationForProduct({productionClass:p.productionClass,serviceLocation:data.serviceLocation,requestedDestination:line.destination});return{productId:p.id,quantity:line.quantity,unitPriceMinor:p.priceMinor,totalMinor:Number(p.priceMinor)*line.quantity,destination}});const departments=[...new Set(lines.map(i=>i.destination))];
+   const order=await tx.order.create({data:{reference:`ORD-${new Date().getFullYear()}-${randomUUID().slice(0,6).toUpperCase()}`,idempotencyKey:data.idempotencyKey,outletId:outlet.id,staffId:actor.id,shiftId:null,tableId:data.tableId||null,reservationId:reservation?.id,guestId:reservation?.guestId,createdAt:new Date(data.occurredAt),serviceLocation:data.serviceLocation,originDevice:data.deviceId,serviceType:data.serviceLocation==="ROOM"?"ROOM_SERVICE":data.serviceLocation==="HALL"?"EVENT":data.serviceLocation==="WALK_IN"?"WALK_IN":"DINE_IN",status:lines.some(i=>i.destination==="KITCHEN")?"SENT_TO_KITCHEN":"OPEN",intendedPaymentPoint:data.intendedPaymentPoint,specialRequests:data.specialRequests,subtotalMinor:subtotal,totalMinor:subtotal,items:{create:lines},productionTickets:{create:departments.map(department=>({reference:`PRD-${randomUUID().slice(0,8).toUpperCase()}`,propertyId:c.user.propertyId,department}))}},select:{id:true,reference:true}});
+   await tx.auditLog.create({data:{propertyId:c.user.propertyId,userId:actor.id,module:"Staff Orders",action:"CREATE_ORDER",status:"Success",entityType:"Order",entityId:order.id,description:`${order.reference} created at ${data.serviceLocation} by ${actor.name}`,after:{posAccountId:c.user.id,posTerminal:c.user.staffId,verificationId:payload.jti!,deviceId:data.deviceId,shiftId:null,serviceLocation:data.serviceLocation,hallId:data.hallId??null}}});
+   if(data.tableId)await tx.diningTable.update({where:{id:data.tableId},data:{status:"OCCUPIED"}});
+   return order;
+  },{isolationLevel:"Serializable"});return NextResponse.json(result,{status:201});
+ }catch(error){const message=error instanceof Error?error.message:"";return NextResponse.json({error:message==="VERIFY"||message.includes("exp")?"Enter your staff ID and password again before submitting.":message.includes("PRODUCTION_CLASS")||message.includes("DRINK_DESTINATION")?"One or more items require an explicit production configuration.":message==="ROUTING"?"This production or payment route is not authorized.":message==="LOCATION"?"Choose a valid table, occupied room or confirmed event.":"Order could not be saved. Your local copy is retained."},{status:400})}
+}

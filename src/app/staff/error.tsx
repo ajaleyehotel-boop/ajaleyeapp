@@ -1,0 +1,2 @@
+"use client";
+export default function StaffError({reset}:{reset:()=>void}){return <main style={{background:"#03121b",color:"#fff",minHeight:"100vh",padding:40,fontFamily:"Arial"}}><h1>Staff workspace unavailable</h1><p>The server could not load your authenticated hotel records. Your saved local orders have not been removed.</p><button onClick={reset}>Try again</button><a href="/staff/login" style={{marginLeft:20}}>Staff sign-in</a></main>}

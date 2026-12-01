@@ -1,0 +1,36 @@
+@media(min-width:761px){
+ .staff-home-app{grid-template:68px 1fr/220px 1fr}
+ .staff-home-topbar{padding:8px 22px;gap:18px}
+ .staff-home-brand-title{font-size:1.35rem}
+ .staff-home-connect,.staff-home-user{padding:0 14px;gap:8px}
+ .staff-home-connect span,.staff-home-user span{font-size:.72rem}
+ .staff-home-user>b{width:39px;height:39px;font-size:.8rem}
+ .staff-home-sidebar{padding-top:10px!important}
+ .staff-home-content{max-width:1180px;padding:18px 18px 25px}
+ .staff-home-intro h1{font-size:2.25rem}
+ .staff-home-intro p{font-size:.95rem;margin:6px 0}
+ .staff-shift-chip{padding:9px}
+ .staff-shift-chip span{padding:0 11px;font-size:.66rem;grid-template-columns:20px auto}
+ .staff-shift-chip svg{width:18px}.staff-shift-chip strong{font-size:1.05rem}
+ .staff-no-shift{margin-top:11px;padding:9px 12px;font-size:.76rem}
+ .staff-no-shift a{padding:8px 11px}
+ .staff-primary-action{min-height:82px;margin:12px 0 10px;padding:12px 17px;gap:15px;border-radius:11px}
+ .staff-primary-action>span{width:52px;height:52px}.staff-primary-action>span svg{width:30px;height:30px}
+ .staff-primary-action strong{font-size:1.65rem}.staff-primary-action small{font-size:.78rem}
+ .staff-primary-action>b{width:38px;height:38px}.staff-primary-action>b svg{width:21px}
+ .staff-home-kpis{gap:9px}.staff-home-metric{min-height:92px;padding:11px 13px;gap:10px;border-radius:10px}
+ .staff-home-metric>span{width:40px;height:40px}.staff-home-metric>span svg{width:23px}
+ .staff-home-metric small{font-size:.78rem}.staff-home-metric strong{font-size:1.65rem}.staff-home-metric p{font-size:.64rem;margin-top:4px}
+ .staff-home-lower{gap:9px;margin-top:9px}.staff-activity,.staff-my-shift{padding:12px;border-radius:10px}
+ .staff-activity h2,.staff-my-shift h2{font-size:.95rem;margin-bottom:6px}
+ .activity-row{gap:9px;padding:7px 0}.activity-row>span{width:32px;height:32px}.activity-row span svg{width:18px}
+ .activity-row b{font-size:.76rem}.activity-row small,.activity-row time{font-size:.62rem}
+ .staff-my-shift dl div{padding:6px 0;font-size:.7rem}.staff-my-shift>a{margin-top:10px;min-height:38px;font-size:.72rem}
+}
+@media(max-width:760px){
+ .staff-home-content{padding:14px 11px 18px}
+ .staff-home-intro h1{font-size:1.72rem}.staff-home-intro p{font-size:.78rem;margin:5px 0}
+ .staff-shift-chip{margin-top:10px;padding:9px}.staff-shift-chip strong{font-size:1.05rem}
+ .staff-primary-action{margin:11px 0 9px}.staff-home-kpis{gap:8px}
+ .staff-home-lower{margin-top:8px}.staff-activity{padding:12px}
+}

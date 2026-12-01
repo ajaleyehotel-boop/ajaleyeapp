@@ -1,0 +1,18 @@
+{
+  "colors": {
+    "gold_light": "#FFE3A1",
+    "gold": "#E9BB65",
+    "gold_deep": "#B77F31",
+    "panel": "#151515",
+    "input": "#242426",
+    "white": "#F7F4EF",
+    "muted": "#C4C1BE"
+  },
+  "fonts": {
+    "heading": "Georgia or Cormorant Garamond",
+    "body": "Inter or Arial"
+  },
+  "reference_size": "1536x1024",
+  "panel_split_x": 882,
+  "note": "Colors estimated from screenshot; photo crops include overlaid text and are not clean source images."
+}

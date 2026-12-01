@@ -1,0 +1,23 @@
+/* New Order is the canonical desktop shell for every staff workspace. */
+@media(min-width:761px){
+ .staff-home-app,.staff-orders-app,.clarify-app,.shift-close-app,.profile-app,.shift-setup-app{display:grid!important;grid-template-columns:220px minmax(0,1fr)!important;grid-template-rows:1fr!important;padding:0!important;background:#020d13!important}
+ .staff-home-topbar,.staff-orders-head,.clarify-head,.shift-close-head,.profile-head{display:none!important}
+
+ .staff-home-sidebar,.staff-orders-side,.clarify-side,.shift-close-side,.profile-side,.shift-setup-side{grid-column:1!important;grid-row:1!important;position:sticky!important;top:14px!important;height:calc(100svh - 28px)!important;min-height:0!important;margin:14px 0 14px 14px!important;border:1px solid #29424d!important;border-radius:14px 0 0 14px!important;overflow:hidden!important}
+
+ .staff-home-content,.staff-orders-main,.clarify-main,.shift-close-main,.profile-main,.shift-setup-main{grid-column:2!important;grid-row:1!important;min-width:0!important;min-height:calc(100svh - 28px)!important;margin:14px 14px 14px 0!important;border:1px solid #29424d!important;border-left:0!important;border-top:1px solid #29424d!important;border-radius:0 14px 14px 0!important;background:radial-gradient(circle at 72% 0,#0b2b3855,transparent 34%),#020d13!important;overflow:visible!important}
+
+ .staff-home-content{max-width:none!important;width:auto!important;padding:18px!important}
+ .staff-orders-main,.clarify-main,.shift-close-main,.profile-main{padding-top:18px!important}
+ .shift-setup-main{padding-top:24px!important}
+
+ /* The standalone New Order route uses the same measurements. */
+ .new-order-app{grid-template-columns:220px minmax(0,1fr)!important}
+ .new-order-page-sidebar{left:14px!important;top:14px!important;bottom:14px!important;width:206px!important;border-radius:14px 0 0 14px!important}
+ .new-order-main{min-height:calc(100svh - 28px)!important}
+}
+
+@media(max-width:760px){
+ .staff-home-topbar,.staff-orders-head,.clarify-head,.shift-close-head,.profile-head{display:flex}
+ .staff-home-content,.staff-orders-main,.clarify-main,.shift-close-main,.profile-main,.shift-setup-main{min-height:auto}
+}

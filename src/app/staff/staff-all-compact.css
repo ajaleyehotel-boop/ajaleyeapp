@@ -1,0 +1,41 @@
+/* Shared compact density for every operational staff workspace. */
+@media(min-width:761px){
+ /* Start shift */
+ .shift-setup-app{grid-template-columns:240px 1fr!important}
+ .shift-setup-main{padding:24px 34px 20px!important}
+ .shift-setup-main h1{font-size:2.35rem!important;margin:6px 0!important}.shift-subtitle{font-size:.86rem!important;margin-bottom:11px!important}
+ .shift-info{padding:9px 12px!important;font-size:.72rem!important}.shift-info svg{width:19px!important}
+ .shift-setup-main h2{font-size:1.08rem!important;margin:12px 0 7px!important}
+ .shift-duty-grid{gap:8px!important}.shift-duty{min-height:88px!important;padding:11px!important;gap:10px!important}.shift-duty>svg:first-child{width:30px!important;height:30px!important;flex-basis:30px!important}.shift-duty b{font-size:.85rem!important}.shift-duty small{font-size:.65rem!important}.shift-duty em{margin:4px 0!important;font-size:.58rem!important}
+ .shift-duty.is-locked{min-height:76px!important}.shift-setup-main hr{margin-top:11px!important}.shift-detail-grid{gap:8px!important}.shift-detail-grid label{font-size:.66rem!important}.shift-detail-grid label>span{min-height:45px!important;padding:5px 8px!important}.shift-start-button{min-height:44px!important;margin-top:9px!important;font-size:.82rem!important}
+
+ /* Orders */
+ .staff-orders-app{grid-template:64px 1fr/220px 1fr!important}.staff-orders-head{margin:8px 8px 0!important;padding:6px 16px!important}.staff-orders-main{margin-right:8px!important;padding:14px 12px 18px!important}.staff-orders-side{margin:0 0 8px 8px!important}
+ .orders-title h1{font-size:2.2rem!important}.orders-title p{font-size:.76rem!important;margin:5px 0!important}.orders-title>a{min-height:43px!important;min-width:145px!important;font-size:.75rem!important}
+ .orders-toolbar{margin:9px 0!important}.orders-toolbar input{padding:10px!important}.orders-tabs{margin-bottom:9px!important}.orders-tabs button{padding:7px 16px!important;font-size:.66rem!important}
+ .orders-list>header{padding:9px 8px!important}.orders-list>button{padding:8px!important}.order-detail{padding:10px!important}.order-detail h2{font-size:1.12rem!important}.order-facts{margin:8px 0!important}.order-facts span{padding:7px!important}.order-detail h3{font-size:.84rem!important;margin:10px 0 5px!important}.order-progress span{padding-bottom:9px!important}.order-detail footer{margin-top:10px!important}
+
+ /* New order */
+ .new-order-app{grid-template-columns:220px 1fr!important}.new-order-page-sidebar{width:206px!important}.new-order-main{padding:14px 10px!important}.new-order-main h1{font-size:2.15rem!important}.new-order-main header p{font-size:.72rem!important}.new-order-main>header{padding-bottom:9px!important}
+ .order-context{gap:7px!important}.order-context article,.menu-browser,.order-summary>article{padding:9px!important}.order-context h2,.menu-browser h2,.order-summary h2{font-size:.86rem!important;margin-bottom:7px!important}.segmented button,.menu-browser nav button,.payment-points button{min-height:35px!important;font-size:.65rem!important}.order-context select,.walkin{padding:8px!important;margin-top:7px!important;font-size:.7rem!important}
+ .order-workspace{gap:7px!important;margin-top:7px!important}.menu-browser input{padding:9px!important}.menu-products{gap:7px!important;margin-top:7px!important}.menu-products>button{min-height:132px!important}.menu-products>button>img,.product-placeholder{height:82px!important}.summary-line{padding:6px 0!important}.order-summary textarea{min-height:58px!important}.submit-order{min-height:43px!important;font-size:.8rem!important}
+
+ /* Clarifications */
+ .clarify-app{grid-template:64px 1fr/220px 1fr!important}.clarify-head{margin:8px 8px 0!important;padding:6px 16px!important}.clarify-side{margin:0 0 8px 8px!important}.clarify-main{margin:0 8px 8px 0!important;padding:15px 13px 20px!important}
+ .clarify-main>h1{font-size:2.25rem!important;margin:8px 0 3px!important}.clarify-main>p{font-size:.76rem!important;margin-bottom:10px!important}.clarify-layout{grid-template-columns:285px minmax(450px,1fr)!important;gap:8px!important}.clarify-cases>header{padding:9px!important}.clarify-cases>button{padding:9px 7px!important}.clarify-detail{padding:10px!important}.clarify-timeline{margin:8px 0!important;padding:8px!important}.clarify-comparison article{min-height:100px!important;padding:8px!important}.clarify-comparison strong{font-size:1.55rem!important}.clarify-form,.submitted-response{margin-top:8px!important;padding:9px!important}.clarify-form textarea{min-height:76px!important}.manager-review{margin-top:7px!important;padding:9px!important}
+
+ /* Shift close */
+ .shift-close-app{grid-template:62px 1fr/220px 1fr!important;padding:8px!important}.shift-close-side{margin:0!important}.shift-close-head{margin:0!important;padding:5px 14px!important}.shift-close-main{margin:0!important;padding:8px 12px 18px!important}
+ .shift-close-main>h1{font-size:2.25rem!important}.shift-close-main>p{font-size:.76rem!important;margin:4px 0 8px!important}.shift-overview{margin-bottom:8px!important}.shift-overview span{padding:9px!important}.shift-overview b{font-size:.95rem!important}.shift-summary-grid{gap:7px!important}.shift-summary>header{min-height:58px!important;padding:8px!important}.shift-summary h2{font-size:.83rem!important}.shift-summary>div{padding:8px!important;gap:5px!important}.shift-summary>div>p{min-height:43px!important;padding:0 10px!important;font-size:.72rem!important}.shift-summary>div>p b{font-size:1.08rem!important}.shift-summary footer{margin:5px 8px 8px!important;padding:8px!important;font-size:.6rem!important}.submit-shift{min-height:42px!important;margin-top:10px!important;font-size:.78rem!important}
+
+ /* Profile */
+ .profile-app{grid-template:64px 1fr/220px 1fr!important;padding:8px!important}.profile-head{padding:6px 16px!important}.profile-main{padding:14px 14px 20px!important}.profile-title h1{font-size:2.15rem!important}.profile-title>a{min-width:360px!important;padding:7px 10px!important;font-size:.72rem!important}.profile-title>a em{padding:7px 14px!important}
+ .profile-identity{margin-top:9px!important;padding:12px!important;grid-template-columns:82px minmax(160px,1fr) minmax(160px,.8fr) minmax(160px,.8fr)!important}.profile-avatar{width:66px!important;height:66px!important;font-size:1.7rem!important}.profile-identity>span h2{font-size:1.35rem!important}.profile-identity>div:not(.profile-avatar){min-height:75px!important;padding-left:13px!important}.profile-identity p{padding:6px 9px!important;margin:4px 0!important;font-size:.65rem!important}
+ .profile-grid{gap:8px!important;margin-top:8px!important}.profile-card{padding:10px!important}.profile-card h2{font-size:.9rem!important}.permissions>p{margin:4px 0!important;padding:7px 9px!important;font-size:.7rem!important}.permissions footer{margin-top:9px!important;padding:9px!important;font-size:.65rem!important}.profile-right{gap:8px!important}.device{padding:8px!important;margin:4px 0!important;font-size:.7rem!important}.security>div,.security>a,.security button{padding:8px 4px!important;font-size:.7rem!important}
+}
+
+@media(max-width:760px){
+ .shift-setup-main,.staff-orders-main,.new-order-main,.clarify-main,.shift-close-main,.profile-main{padding-left:10px!important;padding-right:10px!important}
+ .shift-setup-main h1,.orders-title h1,.new-order-main h1,.clarify-main>h1,.shift-close-main>h1,.profile-title h1{font-size:1.8rem!important}
+ .order-context article,.menu-browser,.order-summary>article,.clarify-detail,.profile-card{padding:9px!important}
+}

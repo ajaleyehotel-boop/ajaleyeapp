@@ -1,0 +1,9 @@
+import {NextResponse} from "next/server";
+import {compare} from "bcryptjs";
+import {z} from "zod";
+import {getStaffContext} from "@/lib/staff-access";
+import {prisma} from "@/lib/prisma";
+import {issueHandoverFollowUpProof} from "@/lib/handover-followup-verification";
+
+const schema=z.object({requestId:z.string().min(1),staffId:z.string().trim().min(1).max(80),password:z.string().min(1).max(128),deviceId:z.string().min(1).max(80)});const headers={"Cache-Control":"private, no-store"};
+export async function POST(request:Request){const context=await getStaffContext();if(!context)return NextResponse.json({error:"Verification failed."},{status:403,headers});const parsed=schema.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Verification failed."},{status:400,headers});const followUp=await prisma.cashHandoverAction.findFirst({where:{id:parsed.data.requestId,propertyId:context.user.propertyId},select:{id:true,handover:{select:{id:true,cashierId:true,posAccountId:true}}}});if(!followUp||followUp.handover.posAccountId!==context.user.id)return NextResponse.json({error:"Verification failed."},{status:403,headers});const employee=await prisma.user.findFirst({where:{id:followUp.handover.cashierId,staffId:parsed.data.staffId,propertyId:context.user.propertyId,active:true,role:{in:["STAFF","MANAGER"]}},select:{id:true,passwordHash:true,permissions:true}});if(!employee?.passwordHash||employee.permissions.includes("pos.login")||!await compare(parsed.data.password,employee.passwordHash))return NextResponse.json({error:"Verification failed."},{status:403,headers});return NextResponse.json({token:await issueHandoverFollowUpProof({employeeId:employee.id,propertyId:context.user.propertyId,requestId:followUp.id,handoverId:followUp.handover.id,posAccountId:context.user.id,deviceId:parsed.data.deviceId}),expiresIn:300},{headers});}

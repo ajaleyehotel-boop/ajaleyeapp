@@ -1,0 +1,4 @@
+import {PrismaClient} from '@prisma/client';
+import {encode} from 'next-auth/jwt';
+const db=new PrismaClient();
+try{const user=await db.user.findUnique({where:{staffId:'RCP-01'},select:{id:true,email:true,name:true}});if(!user)throw Error('Reception POS unavailable');const token=await encode({token:{userId:user.id,sub:user.id,email:user.email,name:user.name},secret:process.env.AUTH_SECRET,salt:'authjs.session-token',maxAge:600});for(const section of ['settings','profile','hall','laundry','orders','settings']){const start=performance.now();const response=await fetch(`http://127.0.0.1:3000/staff/${section}`,{headers:{cookie:`authjs.session-token=${token}`}});const firstByte=performance.now()-start;await response.text();console.log(JSON.stringify({section,status:response.status,firstByteMs:Math.round(firstByte),completeMs:Math.round(performance.now()-start)}));}}finally{await db.$disconnect();}

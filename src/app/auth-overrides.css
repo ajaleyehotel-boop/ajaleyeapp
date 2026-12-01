@@ -1,0 +1,20 @@
+.exact-login{grid-template-columns:57.4% 42.6%;height:100vh;min-height:760px;overflow:hidden;background:#080a0c}
+.exact-story{padding:0;min-height:100%;background-image:url('/assets/login/reference_full.png');background-size:174.2% 100%;background-position:left top;background-repeat:no-repeat}
+.exact-story::after{content:"";position:absolute;inset:0;background:transparent}
+.exact-login .login-side{padding:4px 4px 4px 0;background:#080b0d}
+.reference-panel{width:100%;height:100%;min-height:0;border-radius:24px;padding:8.5vh 5.2vw 4vh;background:radial-gradient(circle at 62% 24%,#49392b44,transparent 34%),#141515 url('/assets/login/gold_waves.svg') bottom right/100% auto no-repeat}
+.reference-panel .help{right:3vw;top:5vh}
+.reference-heading{text-align:left;margin-top:6vh}
+.reference-heading h1{font:3.25rem var(--font-heading);margin:0 0 8px;color:#fff}
+.reference-heading p{font-size:1.18rem;margin:0;color:#f5f5f5}
+.reference-panel form{margin-top:5vh}
+.reference-panel form+form{margin-top:0}
+.reference-panel .field{min-height:64px;border-color:#5f6263;background:#24272a}
+.reference-panel .sign-in{min-height:58px;font-size:1.05rem}
+.google-button{width:100%;min-height:76px;border:1px solid #5d6061;border-radius:13px;background:#1d1f20;color:white;display:flex;align-items:center;justify-content:center;gap:16px;cursor:pointer}
+.google-button:hover{border-color:var(--gold);background:#242526}
+.google-button svg{width:26px;height:26px}.google-button>span{display:flex;flex-direction:column;text-align:left;font-weight:600}.google-button small{font-weight:400;color:#aaa;margin-top:4px}
+.signup-link{text-align:center;color:#b7b7b7;margin:18px 0}.signup-link a{color:var(--gold);font-weight:700;text-decoration:none}.signup-link a:hover{text-decoration:underline}
+.reference-panel .secure{margin-top:2.5vh}.signup-panel{height:auto;max-height:96vh;overflow:auto;padding:5vh 5vw 3vh}.signup-panel .reference-heading{margin-top:0}.signup-panel form{margin-top:24px}.signup-panel form>label{margin:13px 0 7px}.signup-panel .field input{padding:13px}.signup-panel .secure{margin-top:18px}.google-g{font:bold 1.5rem Arial;color:#4285f4}.signup-panel form+form{margin-top:0}
+@media(max-width:900px){.exact-login{display:block;height:auto;min-height:100vh;overflow:auto}.exact-story{display:none}.exact-login .login-side{min-height:100vh;padding:18px;background:linear-gradient(#05090dbb,#05090de8),url('/assets/photos/restaurant_card_reference.jpg') center/cover}.reference-panel{width:min(620px,100%);height:auto;min-height:calc(100vh - 36px);padding:70px 40px 34px}.reference-heading{margin-top:32px}}
+@media(max-width:560px){.exact-login .login-side{padding:0}.reference-panel{min-height:100vh;border:0;border-radius:0;padding:70px 22px 28px}.reference-heading h1{font-size:2.55rem}.reference-panel .help{top:28px;right:24px}.reference-panel form{margin-top:34px}.signup-panel{max-height:none}.signup-panel .reference-heading{margin-top:0}}

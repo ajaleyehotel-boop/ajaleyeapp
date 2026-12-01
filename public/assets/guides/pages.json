@@ -1,0 +1,154 @@
+[
+  {
+    "page": "dashboard_light",
+    "file": "references/dashboard_light.jpg",
+    "size": [
+      1536,
+      1024
+    ]
+  },
+  {
+    "page": "access_selection",
+    "file": "references/access_selection.jpg",
+    "size": [
+      1536,
+      1024
+    ]
+  },
+  {
+    "page": "owner_login",
+    "file": "references/owner_login.jpg",
+    "size": [
+      1536,
+      1024
+    ]
+  },
+  {
+    "page": "owner_dashboard_dark",
+    "file": "references/owner_dashboard_dark.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  },
+  {
+    "page": "sales_revenue",
+    "file": "references/sales_revenue.jpg",
+    "size": [
+      1312,
+      1199
+    ]
+  },
+  {
+    "page": "money_control_mobile_a",
+    "file": "references/money_control_mobile_a.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  },
+  {
+    "page": "money_control_mobile_b",
+    "file": "references/money_control_mobile_b.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  },
+  {
+    "page": "reconciliation",
+    "file": "references/reconciliation.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  },
+  {
+    "page": "hotel_performance",
+    "file": "references/hotel_performance.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  },
+  {
+    "page": "bar_lounge_operations",
+    "file": "references/bar_lounge_operations.jpg",
+    "size": [
+      1312,
+      1199
+    ]
+  },
+  {
+    "page": "inventory_stock",
+    "file": "references/inventory_stock.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  },
+  {
+    "page": "receive_stock_direct",
+    "file": "references/receive_stock_direct.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  },
+  {
+    "page": "create_purchase_order",
+    "file": "references/create_purchase_order.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  },
+  {
+    "page": "receive_stock_po",
+    "file": "references/receive_stock_po.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  },
+  {
+    "page": "purchasing",
+    "file": "references/purchasing.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  },
+  {
+    "page": "staff_oversight",
+    "file": "references/staff_oversight.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  },
+  {
+    "page": "approvals_exceptions",
+    "file": "references/approvals_exceptions.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  },
+  {
+    "page": "reports_analytics",
+    "file": "references/reports_analytics.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  },
+  {
+    "page": "audit_trail",
+    "file": "references/audit_trail.jpg",
+    "size": [
+      1024,
+      1536
+    ]
+  }
+]

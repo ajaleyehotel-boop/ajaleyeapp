@@ -1,0 +1,6 @@
+import {readFileSync} from "node:fs";import {fileURLToPath} from "node:url";import {describe,expect,it} from "vitest";
+describe("operational task boundaries",()=>{
+ it("keeps cash verification assignments separate",()=>{const schema=readFileSync(fileURLToPath(new URL("../../prisma/schema.prisma",import.meta.url)),"utf8");expect(schema).toContain("model ServiceAssignment");expect(schema).toContain("model CashHandoverAssignment");expect(schema).not.toMatch(/model ServiceAssignment[\s\S]*CashHandoverAssignment/)});
+ it("does not expose financial or guest-contact data from task routes",()=>{for(const file of ["../app/api/manager/tasks/route.ts","../app/api/staff/tasks/route.ts"]){const source=readFileSync(fileURLToPath(new URL(file,import.meta.url)),"utf8");for(const field of ["totalMinor","amountMinor","priceMinor","clientPhone","guest.phone","payments:"])expect(source).not.toContain(field)}});
+ it("preserves production and payment separation",()=>{const route=readFileSync(fileURLToPath(new URL("../app/api/staff/tasks/route.ts",import.meta.url)),"utf8");expect(route).not.toContain("productionEvent.create");expect(route).not.toContain("payment.update");expect(route).not.toContain("order.updateMany")});
+});

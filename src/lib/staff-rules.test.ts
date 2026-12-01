@@ -1,0 +1,10 @@
+import {describe,expect,it} from "vitest";
+import {defaultPaymentPoint,isDrinkItem,isStaffTestAccess,productionNeedsReason,quantitiesReady} from "./staff-rules";
+describe("staff operational rules",()=>{
+ it("limits unlocked test access to local disposable development data",()=>{expect(isStaffTestAccess("ST-BUILD-001","127.0.0.1:3000","1")).toBe(true);expect(isStaffTestAccess("ST-BUILD-001","localhost:3000","true")).toBe(true);expect(isStaffTestAccess("RCP-01","localhost:3000","true","AJAL_TEST_WEEK_RUN_property")).toBe(true);expect(isStaffTestAccess("ST-024","localhost:3000","1","real-property")).toBe(false);expect(isStaffTestAccess("ST-BUILD-001","hotel.example.com","1")).toBe(false);expect(isStaffTestAccess("ST-BUILD-001","localhost:3000",undefined)).toBe(false)});
+ it("routes all service locations to exactly three payment points",()=>{expect(["ROOM","WALK_IN","HALL"].map(defaultPaymentPoint)).toEqual(["RECEPTION","RECEPTION","RECEPTION"]);expect(defaultPaymentPoint("INDOOR_BAR")).toBe("INDOOR_BAR");expect(defaultPaymentPoint("LOUNGE")).toBe("LOUNGE")});
+ it("distinguishes waterleaf food from drinking water",()=>{expect(isDrinkItem({name:"Waterleaf Soup",category:"Meals"})).toBe(false);expect(isDrinkItem({name:"Bottled Water",category:"Other"})).toBe(true);expect(isDrinkItem({name:"Chapman",category:"Other"})).toBe(true)});
+ it("uses the drinks category for items without recognizable names",()=>{expect(isDrinkItem({name:"House Special",category:"Cocktails"})).toBe(true)});
+ it("does not mark partial preparation as ready",()=>{expect(quantitiesReady([{quantity:2,prepared:1}])).toBe(false);expect(quantitiesReady([{quantity:2,prepared:2}])).toBe(true);expect(quantitiesReady([])).toBe(false)});
+ it("requires reasons for exceptions but not normal production",()=>{expect(productionNeedsReason(2,{prepared:2,rejected:0,extras:0,remakes:0,waste:0})).toBe(false);expect(productionNeedsReason(2,{prepared:3,rejected:0,extras:0,remakes:0,waste:0})).toBe(true);expect(productionNeedsReason(2,{prepared:1,rejected:0,extras:0,remakes:0,waste:1})).toBe(true)})
+});

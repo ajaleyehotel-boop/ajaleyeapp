@@ -1,0 +1,5 @@
+/* Ajaleye design tokens inferred from reference screenshots */
+:root { --bg:#030d12; --sidebar:#061015; --panel:#071820; --panel-raised:#0b1d26; --gold:#f4c45d; --gold-light:#ffe39a; --gold-dark:#bb7923; --text:#f8f7f4; --muted:#aab3bd; --border:#2b3c43; --green:#10d47b; --red:#f34e57; --purple:#bb39ed; --blue:#239ff5; --orange:#ff8846; --radius:14px; --shadow:0 8px 24px #0008; --gold-gradient:linear-gradient(120deg,#ffe9a2,#f6bd4f 62%,#cb862b); --font-heading:Georgia, 'Times New Roman', serif; --font-body:Inter,Arial,sans-serif; }
+body{background:var(--bg);color:var(--text);font-family:var(--font-body)}
+.ajaleye-card{background:linear-gradient(145deg,#0b1b24,#030d12);border:1px solid var(--border);border-radius:var(--radius)}
+.ajaleye-gold-button{background:var(--gold-gradient);color:#111;border:0;border-radius:10px;font-weight:700}

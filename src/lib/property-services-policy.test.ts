@@ -1,0 +1,9 @@
+import {afterEach,describe,expect,it} from "vitest";
+import {activeTentative,hallClearancePercent,hallCleared,overlaps,roomMixReport} from "@/lib/property-services-policy";
+describe("property service policy",()=>{afterEach(()=>delete process.env.HALL_CONFIRMATION_MINIMUM_PERCENT);
+ it("validates the exact room mix without inventing room identities",()=>{expect(roomMixReport([{name:"Standard",count:8},{name:"Executive",count:10},{name:"Suite",count:1}])).toMatchObject({valid:true,configuredTotal:19});expect(roomMixReport([{name:"Standard",count:9},{name:"Executive",count:9},{name:"Suite",count:1}])).toMatchObject({valid:false,requiresExplicitMapping:true})});
+ it("leaves hall confirmation unavailable without configured clearance policy",()=>{expect(hallClearancePercent()).toBeNull();expect(hallCleared(10000n,10000n,null)).toBe(false)});
+ it("uses authoritative allocated receipts without allowing a manual clearance flag",()=>{process.env.HALL_CONFIRMATION_MINIMUM_PERCENT="50";expect(hallCleared(10000n,4999n,hallClearancePercent())).toBe(false);expect(hallCleared(10000n,5000n,hallClearancePercent())).toBe(true)});
+ it("treats tentative holds as blocking only before their expiry",()=>{const now=new Date("2026-11-06T12:00:00Z");expect(activeTentative(new Date("2026-11-06T13:00:00Z"),now)).toBe(true);expect(activeTentative(new Date("2026-11-06T11:00:00Z"),now)).toBe(false)});
+ it("uses half-open intervals so adjacent room or hall use does not conflict",()=>{const a={startsAt:new Date("2026-11-06T10:00:00Z"),endsAt:new Date("2026-11-06T12:00:00Z")};expect(overlaps(a,{startsAt:new Date("2026-11-06T11:00:00Z"),endsAt:new Date("2026-11-06T13:00:00Z")})).toBe(true);expect(overlaps(a,{startsAt:new Date("2026-11-06T12:00:00Z"),endsAt:new Date("2026-11-06T13:00:00Z")})).toBe(false)});
+});

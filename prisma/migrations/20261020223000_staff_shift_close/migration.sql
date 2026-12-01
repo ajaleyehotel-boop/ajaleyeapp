@@ -1,0 +1,5 @@
+ALTER TABLE "Shift"
+ADD COLUMN "closingCashMinor" BIGINT,
+ADD COLUMN "closingNotes" TEXT,
+ADD COLUMN "closeStatus" TEXT NOT NULL DEFAULT 'ACTIVE',
+ADD COLUMN "submittedAt" TIMESTAMP(3);

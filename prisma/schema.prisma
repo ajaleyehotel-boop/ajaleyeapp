@@ -1,0 +1,1543 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  STAFF
+}
+
+enum OutletType {
+  HOTEL
+  RESTAURANT
+  BAR
+  LOUNGE
+}
+
+enum OrderStatus {
+  DRAFT
+  OPEN
+  SENT_TO_KITCHEN
+  READY
+  COMPLETED
+  CANCELLED
+  VOIDED
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  POS_CARD
+  ROOM_CHARGE
+  ONLINE
+  COMPLIMENTARY
+}
+
+enum PaymentStatus {
+  PENDING
+  RECORDED
+  VERIFIED
+  SETTLED
+  FAILED
+  VOIDED
+  REFUNDED
+}
+
+enum RoomStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  OUT_OF_SERVICE
+  CLEANING
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  CHECKED_IN
+  CHECKED_OUT
+  CANCELLED
+  NO_SHOW
+}
+
+enum TableStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  OUT_OF_SERVICE
+}
+
+enum StockMovementType {
+  RECEIPT
+  TRANSFER_IN
+  TRANSFER_OUT
+  SALE_CONSUMPTION
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  COUNT
+}
+
+enum NotificationType {
+  LOW_STOCK
+  OUT_OF_STOCK
+  APPROVAL
+  CASH_SHORTAGE
+  UNVERIFIED_TRANSFER
+  FAILED_TRANSACTION
+  UNUSUAL_DISCOUNT
+  ROOM_ISSUE
+  ATTENDANCE
+  SYSTEM
+}
+
+enum ReconciliationStatus {
+  OPEN
+  INVESTIGATING
+  RECONCILED
+  DISCREPANCY
+}
+
+enum CashMovementType {
+  CASH_DEPOSIT
+  TILL_TRANSFER
+  BANK_DEPOSIT
+  CASH_WITHDRAWAL
+}
+
+enum CashMovementStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+enum GoodsReceiptStatus {
+  DRAFT
+  CONFIRMED
+}
+
+enum PurchaseOrderStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  ORDERED
+  PARTIALLY_RECEIVED
+  RECEIVED
+  CANCELLED
+}
+
+enum ApprovalAction {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  SENT_BACK
+  CLARIFICATION_REQUESTED
+}
+
+enum LaundryService {
+  WASHING
+  IRONING
+  WASH_AND_IRON
+  DRY_CLEAN
+}
+
+enum LaundryStatus {
+  RECEIVED
+  WASHING
+  IRONING
+  READY
+  DELIVERED
+  CANCELLED
+}
+
+enum LaundryPaymentStatus {
+  UNPAID
+  PAID
+  REFUNDED
+}
+
+enum HallBookingStatus {
+  ENQUIRY
+  TENTATIVE
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum OperationalTaskType {
+  ORDER_FOLLOW_UP
+  KITCHEN_FOLLOW_UP
+  BAR_FOLLOW_UP
+  LOUNGE_FOLLOW_UP
+  HOUSEKEEPING
+  MAINTENANCE
+  ROOM_READINESS
+  GUEST_REQUEST
+  LAUNDRY_FOLLOW_UP
+  LAUNDRY_INCIDENT
+  HALL_SETUP
+  HALL_SERVICE
+}
+
+enum OperationalTaskStatus {
+  OPEN
+  ASSIGNED
+  ACKNOWLEDGED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum OperationalTaskPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum ServiceAssignmentStatus {
+  REQUESTED
+  ACCEPTED
+  REVOKED
+  CANCELLED
+}
+
+enum DiscrepancyRule {
+  LEGACY_VARIANCE
+  PRODUCTION_QUANTITY_MISMATCH
+  KITCHEN_ONLY_PRODUCTION
+  READY_WITHOUT_PRODUCTION
+  SERVED_WITHOUT_PRODUCTION
+  SETTLEMENT_OVERDUE
+  CANCELLATION_AFTER_PREPARATION
+  EXTRA_REVIEW
+  WASTE_REVIEW
+  REMAKE_REVIEW
+  SYNC_CONFLICT
+}
+
+enum VarianceRespondentStatus {
+  PENDING
+  SUBMITTED
+  WAIVED
+}
+
+enum VarianceResponseKind {
+  INITIAL
+  ADDENDUM
+}
+
+enum VarianceDecisionType {
+  OPERATIONALLY_RESOLVED
+  DISMISSED
+  REQUEST_EXPLANATION
+  ESCALATE_FINANCIAL
+}
+
+enum RoomReadinessStatus {
+  READY
+  CLEANING_REQUIRED
+  CLEANING
+  INSPECTION_REQUIRED
+  OUT_OF_SERVICE
+}
+
+enum LaundryEventType {
+  RECEIVED
+  ITEM_COUNT_CONFIRMED
+  PROCESSING_STARTED
+  READY
+  DELIVERED
+  INCIDENT
+}
+
+enum CashHandoverStatus {
+  PENDING_ASSIGNMENT
+  ASSIGNED
+  COUNTED
+  FOLLOW_UP_REQUIRED
+  RECEIVED
+}
+
+enum CashHandoverAssignmentStatus {
+  ACTIVE
+  REVOKED
+  COMPLETED
+}
+
+enum CashHandoverActionType {
+  REQUEST_RECOUNT
+  REQUEST_EXPLANATION
+}
+
+enum CashHandoverRequestStatus {
+  PENDING
+  RESPONDED
+  SUPERSEDED
+  OBSOLETE
+}
+
+enum CashHandoverResponseType {
+  EXPLANATION
+  RECOUNT
+  ADDENDUM
+}
+
+enum CashHandoverReviewStatus {
+  NOT_REQUIRED
+  OPEN
+  RESOLVED
+}
+
+enum ProductProductionClass {
+  FOOD
+  DRINK
+}
+
+enum ProductionDepartment {
+  KITCHEN
+  INDOOR_BAR
+  LOUNGE
+}
+
+enum ProductionTicketStatus {
+  NEW
+  ACCEPTED
+  PREPARING
+  READY
+  COLLECTED
+}
+
+enum ProductionEventType {
+  RECEIVED
+  ACCEPTED
+  PREPARING
+  PREPARED
+  REJECTED
+  EXTRA
+  REMAKE
+  WASTE
+  READY
+  COLLECTED
+  KITCHEN_ONLY
+  CORRECTION
+}
+
+model Property {
+  id                      String                   @id @default(cuid())
+  name                    String
+  currency                String                   @default("NGN")
+  timezone                String                   @default("Africa/Lagos")
+  outlets                 Outlet[]
+  users                   User[]
+  roomTypes               RoomType[]
+  guests                  Guest[]
+  products                Product[]
+  notifications           Notification[]
+  auditLogs               AuditLog[]
+  suppliers               Supplier[]
+  goodsReceipts           GoodsReceipt[]
+  purchaseOrders          PurchaseOrder[]
+  approvalHistory         ApprovalHistory[]
+  laundryOrders           LaundryOrder[]
+  halls                   Hall[]
+  hallBookings            HallBooking[]
+  varianceCases           VarianceCase[]
+  cashHandovers           CashHandover[]
+  cashHandoverAssignments CashHandoverAssignment[]
+  cashHandoverActions     CashHandoverAction[]
+  cashHandoverResponses   CashHandoverResponse[]
+  productionTickets       ProductionTicket[]
+  productionEvents        ProductionEvent[]
+  operationalTasks        OperationalTask[]
+  serviceAssignments      ServiceAssignment[]
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+  operationalEvents       OperationalEvent[]
+  laundryServiceRates     LaundryServiceRate[]
+}
+
+model Hall {
+  id              String        @id @default(cuid())
+  propertyId      String
+  property        Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name            String
+  capacity        Int?
+  rentalRateMinor BigInt?
+  active          Boolean       @default(true)
+  bookings        HallBooking[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@unique([propertyId, name])
+  @@index([propertyId, active])
+}
+
+model HallBooking {
+  id            String             @id @default(cuid())
+  reference     String             @unique
+  propertyId    String
+  hallId        String
+  property      Property           @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  hall          Hall               @relation(fields: [hallId], references: [id])
+  eventName     String
+  clientName    String
+  clientPhone   String?
+  startsAt      DateTime
+  endsAt        DateTime
+  bookingMinor  BigInt
+  status        HallBookingStatus  @default(ENQUIRY)
+  holdExpiresAt DateTime?
+  version       Int                @default(0)
+  createdById   String?
+  confirmedById String?
+  payments      HallPayment[]
+  orders        Order[]
+  tasks         OperationalTask[]
+  events        HallBookingEvent[]
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([propertyId, startsAt, status])
+  @@index([hallId, startsAt, endsAt])
+}
+
+model HallBookingEvent {
+  id             String             @id @default(cuid())
+  bookingId      String
+  actorId        String
+  action         String
+  fromStatus     HallBookingStatus?
+  toStatus       HallBookingStatus?
+  note           String?
+  idempotencyKey String
+  payloadHash    String
+  createdAt      DateTime           @default(now())
+  booking        HallBooking        @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  actor          User               @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([actorId, idempotencyKey])
+  @@index([bookingId, createdAt])
+}
+
+model HallPayment {
+  id            String      @id @default(cuid())
+  reference     String      @unique
+  hallBookingId String
+  hallBooking   HallBooking @relation(fields: [hallBookingId], references: [id], onDelete: Cascade)
+  amountMinor   BigInt
+  receivedAt    DateTime    @default(now())
+
+  @@index([hallBookingId, receivedAt])
+}
+
+model LaundryOrder {
+  id            String               @id @default(cuid())
+  reference     String               @unique
+  propertyId    String
+  property      Property             @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  guestName     String
+  roomNumber    String?
+  itemSummary   String
+  service       LaundryService
+  status        LaundryStatus        @default(RECEIVED)
+  paymentStatus LaundryPaymentStatus @default(UNPAID)
+  amountMinor   BigInt
+  dueAt         DateTime
+  paidAt        DateTime?
+  deliveredAt   DateTime?
+  version       Int                  @default(0)
+  events        LaundryEvent[]
+  items         LaundryOrderItem[]
+  tasks         OperationalTask[]
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  @@index([propertyId, status, dueAt])
+  @@index([propertyId, createdAt])
+}
+
+model LaundryServiceRate {
+  id             String             @id @default(cuid())
+  propertyId     String
+  service        LaundryService
+  itemName       String
+  unitPriceMinor BigInt
+  active         Boolean            @default(true)
+  version        Int                @default(0)
+  property       Property           @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  orderItems     LaundryOrderItem[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([propertyId, service, itemName])
+  @@index([propertyId, active, service])
+}
+
+model LaundryOrderItem {
+  id               String             @id @default(cuid())
+  laundryOrderId   String
+  serviceRateId    String
+  itemNameSnapshot String
+  quantity         Int
+  unitPriceMinor   BigInt
+  totalMinor       BigInt
+  laundryOrder     LaundryOrder       @relation(fields: [laundryOrderId], references: [id], onDelete: Cascade)
+  serviceRate      LaundryServiceRate @relation(fields: [serviceRateId], references: [id], onDelete: Restrict)
+
+  @@index([laundryOrderId])
+}
+
+model Outlet {
+  id                String             @id @default(cuid())
+  propertyId        String
+  property          Property           @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name              String
+  code              String
+  type              OutletType
+  users             UserOutlet[]
+  shifts            Shift[]
+  rooms             Room[]
+  tables            DiningTable[]
+  orders            Order[]
+  payments          Payment[]
+  inventory         InventoryItem[]
+  movements         StockMovement[]
+  reconciliations   Reconciliation[]
+  notifications     Notification[]
+  cashMovements     CashMovement[]
+  goodsReceipts     GoodsReceipt[]
+  purchaseOrders    PurchaseOrder[]
+  varianceCases     VarianceCase[]
+  operationalEvents OperationalEvent[]
+
+  @@unique([propertyId, code])
+  @@index([propertyId, type])
+}
+
+model User {
+  id                             String                   @id @default(cuid())
+  propertyId                     String
+  property                       Property                 @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  email                          String                   @unique
+  staffId                        String?                  @unique
+  ownerId                        String?                  @unique
+  name                           String
+  passwordHash                   String?
+  quickPinHash                   String?
+  role                           Role                     @default(STAFF)
+  active                         Boolean                  @default(true)
+  permissions                    String[]                 @default([])
+  failedLogins                   Int                      @default(0)
+  lockedUntil                    DateTime?
+  lastLoginAt                    DateTime?
+  outlets                        UserOutlet[]
+  shifts                         Shift[]
+  orders                         Order[]
+  payments                       Payment[]
+  stockMovements                 StockMovement[]
+  notifications                  Notification[]
+  auditLogs                      AuditLog[]
+  cashMovements                  CashMovement[]
+  goodsReceipts                  GoodsReceipt[]
+  purchaseOrders                 PurchaseOrder[]
+  approvalActions                ApprovalHistory[]
+  salesVarianceCases             VarianceCase[]           @relation("VarianceSalesStaff")
+  kitchenVarianceCases           VarianceCase[]           @relation("VarianceKitchenStaff")
+  varianceRespondents            VarianceCaseRespondent[]
+  varianceResponses              VarianceCaseResponse[]
+  varianceDecisions              VarianceCaseDecision[]
+  cashHandoversSubmitted         CashHandover[]           @relation("CashHandoverCashier")
+  cashHandoverPosAccounts        CashHandover[]           @relation("CashHandoverPosAccount")
+  cashHandoverAssignments        CashHandoverAssignment[] @relation("CashHandoverAssignedManager")
+  cashHandoverAssignmentsMade    CashHandoverAssignment[] @relation("CashHandoverAssigningActor")
+  cashHandoverCounts             CashHandoverCount[]      @relation("CashHandoverCountingManager")
+  cashHandoverActions            CashHandoverAction[]     @relation("CashHandoverActionActor")
+  cashHandoverResponsesAsCashier CashHandoverResponse[]   @relation("CashHandoverResponseCashier")
+  cashHandoverResponses          CashHandoverResponse[]   @relation("CashHandoverRespondingEmployee")
+  cashHandoverReceipts           CashHandoverReceipt[]    @relation("CashHandoverReceivingManager")
+  operationalTasksAssigned       OperationalTask[]        @relation("OperationalTaskAssignee")
+  operationalTasksCreated        OperationalTask[]        @relation("OperationalTaskCreator")
+  operationalTaskEvents          OperationalTaskEvent[]
+  serviceAssignmentsReceived     ServiceAssignment[]      @relation("ServiceAssignmentReceiver")
+  serviceAssignmentsPrevious     ServiceAssignment[]      @relation("ServiceAssignmentPrevious")
+  serviceAssignmentsRequested    ServiceAssignment[]      @relation("ServiceAssignmentRequester")
+  serviceAssignmentsApproved     ServiceAssignment[]      @relation("ServiceAssignmentApprover")
+  serviceOrdersResponsible       Order[]                  @relation("OrderCurrentServiceEmployee")
+  laundryEvents                  LaundryEvent[]
+  productionEvents               ProductionEvent[]        @relation("ProductionEmployee")
+  targetedOperationalEvents      OperationalEvent[]       @relation("OperationalEventTargetEmployee")
+  roomServiceEvents              RoomServiceEvent[]
+  hallBookingEvents              HallBookingEvent[]
+  createdAt                      DateTime                 @default(now())
+  updatedAt                      DateTime                 @updatedAt
+
+  @@index([propertyId, role, active])
+}
+
+enum OperationalEventAudience {
+  STAFF
+  MANAGER
+  OWNER_OPERATIONAL
+  OWNER_FINANCIAL
+}
+
+/// A durable, nonfinancial invalidation signal. Business writes create these
+/// inside the same PostgreSQL transaction as the authoritative record change.
+model OperationalEvent {
+  sequence           BigInt                   @id @default(autoincrement())
+  id                 String                   @unique @default(cuid())
+  propertyId         String
+  audience           OperationalEventAudience
+  entityType         String
+  entityId           String
+  eventType          String
+  recordVersion      Int
+  targetEmployeeId   String?
+  targetOutletId     String?
+  targetDepartment   String?
+  requiredPermission String?
+  committedAt        DateTime                 @default(now())
+  property           Property                 @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  targetEmployee     User?                    @relation("OperationalEventTargetEmployee", fields: [targetEmployeeId], references: [id], onDelete: Cascade)
+  outlet             Outlet?                  @relation(fields: [outletId], references: [id])
+  outletId           String?
+
+  @@index([propertyId, audience, sequence])
+  @@index([targetEmployeeId, sequence])
+  @@index([committedAt])
+}
+
+model UserOutlet {
+  userId   String
+  outletId String
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  outlet   Outlet @relation(fields: [outletId], references: [id], onDelete: Cascade)
+
+  @@id([userId, outletId])
+}
+
+model Shift {
+  id               String            @id @default(cuid())
+  outletId         String
+  userId           String
+  outlet           Outlet            @relation(fields: [outletId], references: [id])
+  user             User              @relation(fields: [userId], references: [id])
+  terminalId       String
+  duty             String            @default("ORDER_TAKING")
+  openingCashMinor BigInt            @default(0)
+  openingNotes     String?
+  closingCashMinor BigInt?
+  closingNotes     String?
+  closeStatus      String            @default("ACTIVE")
+  submittedAt      DateTime?
+  startedAt        DateTime          @default(now())
+  endedAt          DateTime?
+  orders           Order[]
+  payments         Payment[]
+  reconciliations  Reconciliation[]
+  cashHandover     CashHandover?
+  productionEvents ProductionEvent[]
+
+  @@index([outletId, startedAt])
+  @@index([userId, endedAt])
+}
+
+model CashHandover {
+  id                 String                   @id @default(cuid())
+  reference          String                   @unique
+  propertyId         String
+  shiftId            String                   @unique
+  cashierId          String
+  posAccountId       String
+  terminalId         String
+  deviceId           String?
+  submittedAt        DateTime
+  expectedCashMinor  BigInt
+  submittedCashMinor BigInt
+  sourceReferences   Json?
+  status             CashHandoverStatus       @default(PENDING_ASSIGNMENT)
+  version            Int                      @default(0)
+  property           Property                 @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  shift              Shift                    @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  cashier            User                     @relation("CashHandoverCashier", fields: [cashierId], references: [id], onDelete: Restrict)
+  posAccount         User                     @relation("CashHandoverPosAccount", fields: [posAccountId], references: [id], onDelete: Restrict)
+  assignments        CashHandoverAssignment[]
+  counts             CashHandoverCount[]
+  actions            CashHandoverAction[]
+  responses          CashHandoverResponse[]
+  receipt            CashHandoverReceipt?
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
+
+  @@index([propertyId, status, submittedAt])
+  @@index([cashierId, submittedAt])
+}
+
+model CashHandoverAssignment {
+  id               String                       @id @default(cuid())
+  propertyId       String
+  handoverId       String
+  managerId        String
+  assignedById     String
+  status           CashHandoverAssignmentStatus @default(ACTIVE)
+  assignedAt       DateTime                     @default(now())
+  revokedAt        DateTime?
+  revocationReason String?
+  version          Int                          @default(0)
+  property         Property                     @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  handover         CashHandover                 @relation(fields: [handoverId], references: [id], onDelete: Cascade)
+  manager          User                         @relation("CashHandoverAssignedManager", fields: [managerId], references: [id], onDelete: Restrict)
+  assignedBy       User                         @relation("CashHandoverAssigningActor", fields: [assignedById], references: [id], onDelete: Restrict)
+  counts           CashHandoverCount[]
+  actions          CashHandoverAction[]
+  receipt          CashHandoverReceipt?
+
+  @@index([propertyId, managerId, status, assignedAt])
+  @@index([handoverId, status])
+}
+
+model CashHandoverCount {
+  id                       String                 @id @default(cuid())
+  handoverId               String
+  assignmentId             String
+  managerId                String
+  countedAt                DateTime               @default(now())
+  countedCashMinor         BigInt
+  denominations            Json?
+  expectedDifferenceMinor  BigInt
+  submittedDifferenceMinor BigInt
+  note                     String?
+  version                  Int                    @default(0)
+  handover                 CashHandover           @relation(fields: [handoverId], references: [id], onDelete: Cascade)
+  assignment               CashHandoverAssignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  manager                  User                   @relation("CashHandoverCountingManager", fields: [managerId], references: [id], onDelete: Restrict)
+  receipt                  CashHandoverReceipt?
+
+  @@index([handoverId, countedAt])
+  @@index([assignmentId, countedAt])
+}
+
+model CashHandoverAction {
+  id             String                    @id @default(cuid())
+  propertyId     String
+  handoverId     String
+  assignmentId   String
+  actorId        String
+  type           CashHandoverActionType
+  status         CashHandoverRequestStatus @default(PENDING)
+  note           String?
+  idempotencyKey String
+  payloadHash    String
+  createdAt      DateTime                  @default(now())
+  respondedAt    DateTime?
+  supersededAt   DateTime?
+  obsoleteAt     DateTime?
+  version        Int                       @default(0)
+  property       Property                  @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  handover       CashHandover              @relation(fields: [handoverId], references: [id], onDelete: Cascade)
+  assignment     CashHandoverAssignment    @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  actor          User                      @relation("CashHandoverActionActor", fields: [actorId], references: [id], onDelete: Restrict)
+  responses      CashHandoverResponse[]
+
+  @@unique([actorId, idempotencyKey])
+  @@index([handoverId, createdAt])
+  @@index([propertyId, status, createdAt])
+}
+
+model CashHandoverResponse {
+  id                   String                   @id @default(cuid())
+  propertyId           String
+  handoverId           String
+  requestId            String
+  cashierId            String
+  respondingEmployeeId String
+  type                 CashHandoverResponseType
+  explanation          String?
+  recountCashMinor     BigInt?
+  denominations        Json?
+  submittedAt          DateTime                 @default(now())
+  idempotencyKey       String
+  payloadHash          String
+  verificationJti      String                   @unique
+  late                 Boolean                  @default(false)
+  version              Int                      @default(0)
+  property             Property                 @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  handover             CashHandover             @relation(fields: [handoverId], references: [id], onDelete: Cascade)
+  request              CashHandoverAction       @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  cashier              User                     @relation("CashHandoverResponseCashier", fields: [cashierId], references: [id], onDelete: Restrict)
+  respondingEmployee   User                     @relation("CashHandoverRespondingEmployee", fields: [respondingEmployeeId], references: [id], onDelete: Restrict)
+
+  @@unique([respondingEmployeeId, idempotencyKey])
+  @@index([handoverId, submittedAt])
+  @@index([requestId, submittedAt])
+}
+
+model CashHandoverReceipt {
+  id                       String                   @id @default(cuid())
+  handoverId               String                   @unique
+  assignmentId             String                   @unique
+  countId                  String                   @unique
+  managerId                String
+  idempotencyKey           String
+  payloadHash              String
+  verificationJti          String                   @unique
+  receivedAt               DateTime                 @default(now())
+  receivedCashMinor        BigInt
+  expectedDifferenceMinor  BigInt
+  submittedDifferenceMinor BigInt
+  explanation              String?
+  decision                 String
+  reviewStatus             CashHandoverReviewStatus @default(NOT_REQUIRED)
+  handover                 CashHandover             @relation(fields: [handoverId], references: [id], onDelete: Restrict)
+  assignment               CashHandoverAssignment   @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  count                    CashHandoverCount        @relation(fields: [countId], references: [id], onDelete: Restrict)
+  manager                  User                     @relation("CashHandoverReceivingManager", fields: [managerId], references: [id], onDelete: Restrict)
+
+  @@unique([managerId, idempotencyKey])
+  @@index([handoverId, receivedAt])
+}
+
+model RoomType {
+  id            String   @id @default(cuid())
+  propertyId    String
+  property      Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name          String
+  baseRateMinor BigInt
+  rooms         Room[]
+
+  @@unique([propertyId, name])
+}
+
+model Room {
+  id           String            @id @default(cuid())
+  outletId     String
+  roomTypeId   String
+  outlet       Outlet            @relation(fields: [outletId], references: [id])
+  roomType     RoomType          @relation(fields: [roomTypeId], references: [id])
+  number       String
+  status       RoomStatus        @default(AVAILABLE)
+  version      Int               @default(0)
+  reservations Reservation[]
+  serviceState RoomServiceState?
+  tasks        OperationalTask[]
+
+  @@unique([outletId, number])
+  @@index([outletId, status])
+}
+
+model Guest {
+  id           String        @id @default(cuid())
+  propertyId   String
+  property     Property      @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name         String
+  phone        String?
+  email        String?
+  reservations Reservation[]
+  orders       Order[]
+
+  @@index([propertyId, name])
+}
+
+model Reservation {
+  id               String            @id @default(cuid())
+  reference        String            @unique
+  roomId           String
+  guestId          String
+  room             Room              @relation(fields: [roomId], references: [id])
+  guest            Guest             @relation(fields: [guestId], references: [id])
+  status           ReservationStatus @default(PENDING)
+  checkInAt        DateTime
+  checkOutAt       DateTime
+  actualCheckInAt  DateTime?
+  actualCheckOutAt DateTime?
+  orders           Order[]
+  tasks            OperationalTask[]
+  version          Int               @default(0)
+
+  @@index([roomId, checkInAt, checkOutAt])
+  @@index([status, checkInAt])
+}
+
+model DiningTable {
+  id       String      @id @default(cuid())
+  outletId String
+  outlet   Outlet      @relation(fields: [outletId], references: [id])
+  name     String
+  capacity Int
+  status   TableStatus @default(AVAILABLE)
+  version  Int         @default(0)
+  orders   Order[]
+
+  @@unique([outletId, name])
+  @@index([outletId, status])
+}
+
+model Product {
+  id                 String                  @id @default(cuid())
+  propertyId         String
+  property           Property                @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name               String
+  sku                String
+  category           String                  @default("Other")
+  priceMinor         BigInt
+  active             Boolean                 @default(true)
+  productionClass    ProductProductionClass?
+  orderItems         OrderItem[]
+  inventory          InventoryItem[]
+  receiptItems       GoodsReceiptItem[]
+  purchaseOrderItems PurchaseOrderItem[]
+  varianceCases      VarianceCase[]
+  productionEvents   ProductionEvent[]
+
+  @@unique([propertyId, sku])
+  @@index([propertyId, active])
+  @@index([propertyId, category])
+}
+
+model Order {
+  id                       String              @id @default(cuid())
+  reference                String              @unique
+  idempotencyKey           String              @unique
+  outletId                 String
+  staffId                  String
+  shiftId                  String?
+  guestId                  String?
+  tableId                  String?
+  reservationId            String?
+  hallBookingId            String?
+  outlet                   Outlet              @relation(fields: [outletId], references: [id])
+  staff                    User                @relation(fields: [staffId], references: [id])
+  shift                    Shift?              @relation(fields: [shiftId], references: [id])
+  guest                    Guest?              @relation(fields: [guestId], references: [id])
+  table                    DiningTable?        @relation(fields: [tableId], references: [id])
+  reservation              Reservation?        @relation(fields: [reservationId], references: [id])
+  hallBooking              HallBooking?        @relation(fields: [hallBookingId], references: [id])
+  status                   OrderStatus         @default(DRAFT)
+  serviceType              String              @default("DINE_IN")
+  specialRequests          String?
+  intendedPaymentPoint     String?
+  serviceLocation          String?
+  originDevice             String?
+  subtotalMinor            BigInt              @default(0)
+  discountMinor            BigInt              @default(0)
+  serviceChargeMinor       BigInt              @default(0)
+  taxMinor                 BigInt              @default(0)
+  totalMinor               BigInt              @default(0)
+  completedAt              DateTime?
+  items                    OrderItem[]
+  payments                 Payment[]
+  refunds                  Refund[]
+  createdAt                DateTime            @default(now())
+  updatedAt                DateTime            @updatedAt
+  varianceCases            VarianceCase[]
+  productionTickets        ProductionTicket[]
+  productionEvents         ProductionEvent[]
+  tasks                    OperationalTask[]
+  currentServiceEmployeeId String?
+  currentServiceEmployee   User?               @relation("OrderCurrentServiceEmployee", fields: [currentServiceEmployeeId], references: [id], onDelete: SetNull)
+  serviceAssignments       ServiceAssignment[]
+
+  @@index([outletId, status, completedAt])
+  @@index([staffId, createdAt])
+  @@index([hallBookingId, createdAt])
+}
+
+model RoomServiceState {
+  roomId             String              @id
+  readiness          RoomReadinessStatus @default(READY)
+  housekeepingStatus String              @default("CLEAR")
+  maintenanceStatus  String              @default("CLEAR")
+  updatedById        String?
+  updatedAt          DateTime            @updatedAt
+  version            Int                 @default(0)
+  room               Room                @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  events             RoomServiceEvent[]
+}
+
+model RoomServiceEvent {
+  id              String              @id @default(cuid())
+  roomId          String
+  actorId         String
+  taskId          String?
+  readiness       RoomReadinessStatus
+  housekeeping    String
+  maintenance     String
+  note            String?
+  idempotencyKey  String
+  payloadHash     String
+  verificationRef String?             @unique
+  createdAt       DateTime            @default(now())
+  roomState       RoomServiceState    @relation(fields: [roomId], references: [roomId], onDelete: Cascade)
+  actor           User                @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([actorId, idempotencyKey])
+  @@index([roomId, createdAt])
+}
+
+model OperationalTask {
+  id                 String                  @id @default(cuid())
+  propertyId         String
+  type               OperationalTaskType
+  status             OperationalTaskStatus   @default(OPEN)
+  title              String
+  note               String?
+  serviceArea        String
+  assignedDepartment String?
+  priority           OperationalTaskPriority @default(NORMAL)
+  roomId             String?
+  reservationId      String?
+  laundryOrderId     String?
+  hallBookingId      String?
+  orderId            String?
+  orderItemId        String?
+  assignedToId       String?
+  createdById        String
+  dueAt              DateTime?
+  completedAt        DateTime?
+  acknowledgedAt     DateTime?
+  startedAt          DateTime?
+  cancelledAt        DateTime?
+  reviewedAt         DateTime?
+  cancellationReason String?
+  version            Int                     @default(0)
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+  property           Property                @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  room               Room?                   @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  reservation        Reservation?            @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  laundryOrder       LaundryOrder?           @relation(fields: [laundryOrderId], references: [id], onDelete: Cascade)
+  hallBooking        HallBooking?            @relation(fields: [hallBookingId], references: [id], onDelete: Cascade)
+  order              Order?                  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem          OrderItem?              @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  assignedTo         User?                   @relation("OperationalTaskAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdBy          User                    @relation("OperationalTaskCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  events             OperationalTaskEvent[]
+
+  @@index([propertyId, status, dueAt])
+  @@index([assignedToId, status, dueAt])
+  @@index([propertyId, serviceArea, status, dueAt])
+  @@index([hallBookingId, status])
+}
+
+model OperationalTaskEvent {
+  id              String                 @id @default(cuid())
+  taskId          String
+  actorId         String
+  action          String
+  note            String?
+  fromStatus      OperationalTaskStatus?
+  toStatus        OperationalTaskStatus?
+  idempotencyKey  String?
+  payloadHash     String?
+  verificationRef String?                @unique
+  createdAt       DateTime               @default(now())
+  task            OperationalTask        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  actor           User                   @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([actorId, idempotencyKey])
+  @@index([taskId, createdAt])
+}
+
+model ServiceAssignment {
+  id                       String                  @id @default(cuid())
+  propertyId               String
+  orderId                  String
+  previousEmployeeId       String?
+  receivingEmployeeId      String
+  requestedById            String
+  approvedById             String?
+  reason                   String
+  status                   ServiceAssignmentStatus @default(REQUESTED)
+  acceptedAt               DateTime?
+  idempotencyKey           String
+  payloadHash              String
+  acceptanceIdempotencyKey String?
+  acceptancePayloadHash    String?
+  verificationRef          String?                 @unique
+  version                  Int                     @default(0)
+  createdAt                DateTime                @default(now())
+  updatedAt                DateTime                @updatedAt
+  property                 Property                @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  order                    Order                   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  previousEmployee         User?                   @relation("ServiceAssignmentPrevious", fields: [previousEmployeeId], references: [id], onDelete: SetNull)
+  receivingEmployee        User                    @relation("ServiceAssignmentReceiver", fields: [receivingEmployeeId], references: [id], onDelete: Restrict)
+  requestedBy              User                    @relation("ServiceAssignmentRequester", fields: [requestedById], references: [id], onDelete: Restrict)
+  approvedBy               User?                   @relation("ServiceAssignmentApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+
+  @@unique([requestedById, idempotencyKey])
+  @@unique([receivingEmployeeId, acceptanceIdempotencyKey])
+  @@index([propertyId, status, createdAt])
+  @@index([receivingEmployeeId, status, createdAt])
+}
+
+model LaundryEvent {
+  id              String           @id @default(cuid())
+  laundryOrderId  String
+  actorId         String
+  type            LaundryEventType
+  itemCount       Int?
+  note            String?
+  idempotencyKey  String?
+  payloadHash     String?
+  verificationRef String?          @unique
+  version         Int              @default(0)
+  createdAt       DateTime         @default(now())
+  laundryOrder    LaundryOrder     @relation(fields: [laundryOrderId], references: [id], onDelete: Cascade)
+  actor           User             @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@unique([actorId, idempotencyKey])
+  @@index([laundryOrderId, createdAt])
+}
+
+model OrderItem {
+  id               String            @id @default(cuid())
+  orderId          String
+  productId        String
+  order            Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product          Product           @relation(fields: [productId], references: [id])
+  quantity         Decimal           @db.Decimal(14, 3)
+  unitPriceMinor   BigInt
+  totalMinor       BigInt
+  destination      String            @default("KITCHEN")
+  productionEvents ProductionEvent[]
+  tasks            OperationalTask[]
+  varianceCases    VarianceCase[]
+
+  @@index([orderId])
+}
+
+model ProductionTicket {
+  id            String                 @id @default(cuid())
+  reference     String                 @unique
+  propertyId    String
+  orderId       String?
+  department    ProductionDepartment
+  status        ProductionTicketStatus @default(NEW)
+  version       Int                    @default(0)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  property      Property               @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  order         Order?                 @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  events        ProductionEvent[]
+  varianceCases VarianceCase[]
+
+  @@unique([orderId, department])
+  @@index([propertyId, department, status, createdAt])
+}
+
+model ProductionEvent {
+  id             String               @id @default(cuid())
+  propertyId     String
+  ticketId       String
+  orderId        String?
+  orderItemId    String?
+  productId      String?
+  department     ProductionDepartment
+  type           ProductionEventType
+  quantity       Decimal?             @db.Decimal(14, 3)
+  employeeId     String
+  shiftId        String
+  reason         String?
+  correctionOfId String?
+  idempotencyKey String
+  payloadHash    String
+  reviewStatus   String               @default("NOT_REQUIRED")
+  occurredAt     DateTime             @default(now())
+  version        Int                  @default(0)
+  property       Property             @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  ticket         ProductionTicket     @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  order          Order?               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem      OrderItem?           @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  product        Product?             @relation(fields: [productId], references: [id], onDelete: Restrict)
+  employee       User                 @relation("ProductionEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  shift          Shift                @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  correctionOf   ProductionEvent?     @relation("ProductionCorrections", fields: [correctionOfId], references: [id], onDelete: Restrict)
+  corrections    ProductionEvent[]    @relation("ProductionCorrections")
+  varianceCases  VarianceCase[]
+
+  @@unique([employeeId, idempotencyKey])
+  @@index([ticketId, occurredAt])
+  @@index([orderItemId, occurredAt])
+  @@index([propertyId, department, occurredAt])
+}
+
+model VarianceCase {
+  id                      String                   @id @default(cuid())
+  reference               String                   @unique
+  propertyId              String
+  outletId                String?
+  orderId                 String?
+  orderItemId             String?
+  productionTicketId      String?
+  productionEventId       String?
+  paymentId               String?
+  productId               String?
+  salesStaffId            String?
+  kitchenStaffId          String?
+  property                Property                 @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  outlet                  Outlet?                  @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  order                   Order?                   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem               OrderItem?               @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  productionTicket        ProductionTicket?        @relation(fields: [productionTicketId], references: [id], onDelete: Cascade)
+  productionEvent         ProductionEvent?         @relation(fields: [productionEventId], references: [id], onDelete: Cascade)
+  payment                 Payment?                 @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  product                 Product?                 @relation(fields: [productId], references: [id], onDelete: SetNull)
+  salesStaff              User?                    @relation("VarianceSalesStaff", fields: [salesStaffId], references: [id], onDelete: SetNull)
+  kitchenStaff            User?                    @relation("VarianceKitchenStaff", fields: [kitchenStaffId], references: [id], onDelete: SetNull)
+  salesQuantity           Decimal                  @db.Decimal(14, 3)
+  kitchenQuantity         Decimal                  @db.Decimal(14, 3)
+  status                  String                   @default("PENDING_REVIEW")
+  salesResponse           String?
+  responseEvidence        Json?
+  respondedAt             DateTime?
+  managerDecision         String?
+  detectionRule           DiscrepancyRule          @default(LEGACY_VARIANCE)
+  sourceType              String                   @default("LegacyVariance")
+  sourceId                String?
+  sourceVersion           Int                      @default(0)
+  evidence                Json?
+  requiresFinancialReview Boolean                  @default(false)
+  detectedAt              DateTime                 @default(now())
+  version                 Int                      @default(0)
+  respondents             VarianceCaseRespondent[]
+  responses               VarianceCaseResponse[]
+  decisions               VarianceCaseDecision[]
+  createdAt               DateTime                 @default(now())
+  updatedAt               DateTime                 @updatedAt
+
+  @@index([salesStaffId, status, createdAt])
+  @@index([propertyId, status, createdAt])
+  @@index([orderId])
+  @@index([propertyId, detectionRule, status, detectedAt])
+  @@index([sourceType, sourceId, sourceVersion])
+}
+
+model VarianceCaseRespondent {
+  id          String                   @id @default(cuid())
+  caseId      String
+  userId      String
+  role        String
+  status      VarianceRespondentStatus @default(PENDING)
+  requestedAt DateTime                 @default(now())
+  submittedAt DateTime?
+  case        VarianceCase             @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  user        User                     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  responses   VarianceCaseResponse[]
+
+  @@unique([caseId, userId])
+  @@index([userId, status, requestedAt])
+}
+
+model VarianceCaseResponse {
+  id              String                 @id @default(cuid())
+  caseId          String
+  respondentId    String
+  userId          String
+  kind            VarianceResponseKind
+  explanation     String
+  idempotencyKey  String
+  payloadHash     String
+  verificationRef String                 @unique
+  createdAt       DateTime               @default(now())
+  case            VarianceCase           @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  respondent      VarianceCaseRespondent @relation(fields: [respondentId], references: [id], onDelete: Cascade)
+  user            User                   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, idempotencyKey])
+  @@index([caseId, createdAt])
+}
+
+model VarianceCaseDecision {
+  id             String               @id @default(cuid())
+  caseId         String
+  managerId      String
+  type           VarianceDecisionType
+  reason         String
+  idempotencyKey String
+  payloadHash    String
+  createdAt      DateTime             @default(now())
+  case           VarianceCase         @relation(fields: [caseId], references: [id], onDelete: Cascade)
+  manager        User                 @relation(fields: [managerId], references: [id], onDelete: Restrict)
+
+  @@unique([managerId, idempotencyKey])
+  @@index([caseId, createdAt])
+}
+
+model Payment {
+  id             String         @id @default(cuid())
+  reference      String         @unique
+  idempotencyKey String         @unique
+  orderId        String
+  outletId       String
+  staffId        String
+  shiftId        String?
+  order          Order          @relation(fields: [orderId], references: [id])
+  outlet         Outlet         @relation(fields: [outletId], references: [id])
+  staff          User           @relation(fields: [staffId], references: [id])
+  shift          Shift?         @relation(fields: [shiftId], references: [id])
+  method         PaymentMethod
+  status         PaymentStatus  @default(RECORDED)
+  amountMinor    BigInt
+  verifiedAt     DateTime?
+  settledAt      DateTime?
+  refunds        Refund[]
+  varianceCases  VarianceCase[]
+  createdAt      DateTime       @default(now())
+
+  @@index([outletId, status, createdAt])
+  @@index([method, status, createdAt])
+}
+
+model Refund {
+  id          String   @id @default(cuid())
+  reference   String   @unique
+  orderId     String
+  paymentId   String?
+  order       Order    @relation(fields: [orderId], references: [id])
+  payment     Payment? @relation(fields: [paymentId], references: [id])
+  amountMinor BigInt
+  reason      String
+  createdAt   DateTime @default(now())
+
+  @@index([orderId, createdAt])
+}
+
+model InventoryItem {
+  id           String          @id @default(cuid())
+  outletId     String
+  productId    String
+  outlet       Outlet          @relation(fields: [outletId], references: [id])
+  product      Product         @relation(fields: [productId], references: [id])
+  quantity     Decimal         @default(0) @db.Decimal(14, 3)
+  reorderLevel Decimal         @default(0) @db.Decimal(14, 3)
+  unit         String
+  version      Int             @default(0)
+  movements    StockMovement[]
+
+  @@unique([outletId, productId])
+  @@index([outletId, quantity])
+}
+
+model StockMovement {
+  id              String            @id @default(cuid())
+  reference       String            @unique
+  idempotencyKey  String            @unique
+  inventoryItemId String
+  outletId        String
+  staffId         String
+  inventoryItem   InventoryItem     @relation(fields: [inventoryItemId], references: [id])
+  outlet          Outlet            @relation(fields: [outletId], references: [id])
+  staff           User              @relation(fields: [staffId], references: [id])
+  type            StockMovementType
+  quantity        Decimal           @db.Decimal(14, 3)
+  reason          String?
+  createdAt       DateTime          @default(now())
+
+  @@index([inventoryItemId, createdAt])
+}
+
+model Supplier {
+  id             String          @id @default(cuid())
+  propertyId     String
+  property       Property        @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name           String
+  phone          String?
+  email          String?
+  active         Boolean         @default(true)
+  receipts       GoodsReceipt[]
+  purchaseOrders PurchaseOrder[]
+
+  @@unique([propertyId, name])
+  @@index([propertyId, active])
+}
+
+model GoodsReceipt {
+  id             String             @id @default(cuid())
+  reference      String             @unique
+  idempotencyKey String             @unique
+  propertyId     String
+  outletId       String
+  supplierId     String
+  receivedById   String
+  property       Property           @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  outlet         Outlet             @relation(fields: [outletId], references: [id])
+  supplier       Supplier           @relation(fields: [supplierId], references: [id])
+  receivedBy     User               @relation(fields: [receivedById], references: [id])
+  invoiceNumber  String
+  externalRef    String?
+  notes          String?
+  receivedAt     DateTime
+  status         GoodsReceiptStatus @default(CONFIRMED)
+  items          GoodsReceiptItem[]
+  createdAt      DateTime           @default(now())
+
+  @@unique([propertyId, invoiceNumber])
+  @@index([outletId, receivedAt])
+  @@index([supplierId, receivedAt])
+}
+
+model GoodsReceiptItem {
+  id                String       @id @default(cuid())
+  goodsReceiptId    String
+  productId         String
+  goodsReceipt      GoodsReceipt @relation(fields: [goodsReceiptId], references: [id], onDelete: Cascade)
+  product           Product      @relation(fields: [productId], references: [id])
+  packagingUnit     String
+  unitsPerPackage   Decimal      @db.Decimal(14, 3)
+  packagesPurchased Decimal      @db.Decimal(14, 3)
+  totalUnits        Decimal      @db.Decimal(14, 3)
+  purchaseCostMinor BigInt
+  sellingPriceMinor BigInt
+
+  @@index([goodsReceiptId])
+  @@index([productId])
+}
+
+model PurchaseOrder {
+  id                 String              @id @default(cuid())
+  reference          String              @unique
+  idempotencyKey     String              @unique
+  propertyId         String
+  outletId           String
+  supplierId         String
+  requestedById      String
+  property           Property            @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  outlet             Outlet              @relation(fields: [outletId], references: [id])
+  supplier           Supplier            @relation(fields: [supplierId], references: [id])
+  requestedBy        User                @relation(fields: [requestedById], references: [id])
+  expectedDeliveryAt DateTime
+  priority           String              @default("NORMAL")
+  currency           String              @default("NGN")
+  notes              String?
+  status             PurchaseOrderStatus @default(DRAFT)
+  totalMinor         BigInt              @default(0)
+  items              PurchaseOrderItem[]
+  approvalHistory    ApprovalHistory[]
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@index([propertyId, status, createdAt])
+  @@index([supplierId, createdAt])
+  @@index([outletId, expectedDeliveryAt])
+}
+
+model PurchaseOrderItem {
+  id                     String        @id @default(cuid())
+  purchaseOrderId        String
+  productId              String
+  purchaseOrder          PurchaseOrder @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  product                Product       @relation(fields: [productId], references: [id])
+  purchaseUnit           String
+  packSize               String?
+  quantity               Decimal       @db.Decimal(14, 3)
+  estimatedUnitCostMinor BigInt
+  estimatedTotalMinor    BigInt
+  receivedQuantity       Decimal       @default(0) @db.Decimal(14, 3)
+
+  @@index([purchaseOrderId])
+  @@index([productId])
+}
+
+model ApprovalHistory {
+  id              String              @id @default(cuid())
+  propertyId      String
+  purchaseOrderId String
+  actorId         String
+  property        Property            @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  purchaseOrder   PurchaseOrder       @relation(fields: [purchaseOrderId], references: [id], onDelete: Cascade)
+  actor           User                @relation(fields: [actorId], references: [id])
+  action          ApprovalAction
+  comment         String?
+  previousStatus  PurchaseOrderStatus
+  nextStatus      PurchaseOrderStatus
+  createdAt       DateTime            @default(now())
+
+  @@index([propertyId, createdAt])
+  @@index([purchaseOrderId, createdAt])
+}
+
+model Reconciliation {
+  id              String               @id @default(cuid())
+  outletId        String
+  shiftId         String?
+  outlet          Outlet               @relation(fields: [outletId], references: [id])
+  shift           Shift?               @relation(fields: [shiftId], references: [id])
+  businessDate    DateTime             @db.Date
+  method          PaymentMethod
+  expectedMinor   BigInt
+  verifiedMinor   BigInt
+  differenceMinor BigInt
+  status          ReconciliationStatus @default(OPEN)
+
+  @@index([outletId, businessDate, status])
+}
+
+model CashMovement {
+  id             String             @id @default(cuid())
+  reference      String             @unique
+  idempotencyKey String             @unique
+  outletId       String
+  staffId        String
+  outlet         Outlet             @relation(fields: [outletId], references: [id])
+  staff          User               @relation(fields: [staffId], references: [id])
+  type           CashMovementType
+  status         CashMovementStatus @default(PENDING)
+  fromLocation   String
+  toLocation     String
+  amountMinor    BigInt
+  note           String?
+  completedAt    DateTime?
+  createdAt      DateTime           @default(now())
+
+  @@index([outletId, status, createdAt])
+  @@index([staffId, createdAt])
+}
+
+model Notification {
+  id         String           @id @default(cuid())
+  propertyId String
+  outletId   String?
+  userId     String?
+  property   Property         @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  outlet     Outlet?          @relation(fields: [outletId], references: [id], onDelete: Cascade)
+  user       User?            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       NotificationType
+  title      String
+  body       String
+  entityType String?
+  entityId   String?
+  readAt     DateTime?
+  createdAt  DateTime         @default(now())
+
+  @@index([propertyId, userId, readAt, createdAt])
+}
+
+model AuditLog {
+  id           String   @id @default(cuid())
+  propertyId   String
+  userId       String?
+  property     Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  user         User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action       String
+  module       String
+  status       String
+  entityType   String?
+  entityId     String?
+  description  String
+  before       Json?
+  after        Json?
+  ipAddress    String?
+  hash         String?
+  previousHash String?
+  createdAt    DateTime @default(now())
+
+  @@index([propertyId, createdAt])
+  @@index([userId, createdAt])
+}

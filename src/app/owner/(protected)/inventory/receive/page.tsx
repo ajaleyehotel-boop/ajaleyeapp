@@ -1,0 +1,2 @@
+import Link from "next/link";import {ReceiveStockForm} from "@/components/ReceiveStockForm";import {ArrowLeft,Boxes} from "lucide-react";
+export default function ReceiveStockPage(){return <main className="inventory-page"><header className="inventory-heading"><div><Link href="/owner/inventory"><ArrowLeft/></Link><span>Inventory & supplies</span><h1>Receive Stock</h1><p>Record accepted goods and update usable inventory securely.</p></div><Link className="view-stock" href="/owner/inventory"><Boxes/> View Stock</Link></header><ReceiveStockForm/></main>}

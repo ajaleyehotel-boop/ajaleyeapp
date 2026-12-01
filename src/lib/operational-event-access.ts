@@ -1,0 +1,45 @@
+import "server-only";
+import {prisma} from "@/lib/prisma";
+import type {AuthorizedAccount} from "@/lib/authorization";
+import type {StaffContext} from "@/lib/staff-access";
+
+export const EVENT_BATCH_LIMIT=100;
+export const EVENT_REPLAY_DAYS=7;
+
+export type SafeOperationalEvent={id:string;cursor:string;entityType:string;entityReference:string;eventType:string;recordVersion:number;committedAt:string};
+
+const safe=(row:{id:string;sequence:bigint;entityType:string;entityId:string;eventType:string;recordVersion:number;committedAt:Date}):SafeOperationalEvent=>({id:row.id,cursor:row.sequence.toString(),entityType:row.entityType,entityReference:row.entityId,eventType:row.eventType,recordVersion:row.recordVersion,committedAt:row.committedAt.toISOString()});
+const cursorValue=(value:string|null)=>value&&/^\d+$/.test(value)?BigInt(value):null;
+
+async function page(where:Record<string,unknown>,rawCursor:string|null){
+  const cursor=cursorValue(rawCursor);
+  const latest=await prisma.operationalEvent.findFirst({where,orderBy:{sequence:"desc"},select:{sequence:true}});
+  if(cursor===null)return{events:[] as SafeOperationalEvent[],cursor:(latest?.sequence??0n).toString(),resetRequired:true,hasMore:false};
+  const oldest=await prisma.operationalEvent.findFirst({where,orderBy:{sequence:"asc"},select:{sequence:true}});
+  if(oldest&&cursor<oldest.sequence-1n)return{events:[] as SafeOperationalEvent[],cursor:latest!.sequence.toString(),resetRequired:true,hasMore:false};
+  const rows=await prisma.operationalEvent.findMany({where:{AND:[where,{sequence:{gt:cursor}}]},orderBy:{sequence:"asc"},take:EVENT_BATCH_LIMIT+1,select:{id:true,sequence:true,entityType:true,entityId:true,eventType:true,recordVersion:true,committedAt:true}});
+  const hasMore=rows.length>EVENT_BATCH_LIMIT;const visible=rows.slice(0,EVENT_BATCH_LIMIT);
+  return{events:visible.map(safe),cursor:(visible.at(-1)?.sequence??cursor).toString(),resetRequired:false,hasMore};
+}
+
+export async function managerEventPage(account:AuthorizedAccount,cursor:string|null){
+  const allowed=account.permissions.includes("*")?undefined:account.permissions;
+  const permissionScope=allowed?{OR:[{requiredPermission:null},{requiredPermission:{in:allowed}}]}:{};
+  return page({propertyId:account.propertyId,audience:"MANAGER",AND:[permissionScope,{OR:[{targetEmployeeId:null},{targetEmployeeId:account.id}]}]},cursor);
+}
+
+export async function staffEventPage(context:StaffContext,cursor:string|null){
+  if(!context.shift){
+    if(context.user.permissions.includes("pos.login")){
+      const outletIds=(await prisma.userOutlet.findMany({where:{userId:context.user.id},select:{outletId:true}})).map(row=>row.outletId);
+      return page({propertyId:context.user.propertyId,audience:"STAFF",OR:[{targetEmployeeId:context.user.id},...(outletIds.length?[{targetEmployeeId:null,targetOutletId:{in:outletIds}}]:[])]},cursor);
+    }
+    return page({propertyId:context.user.propertyId,audience:"STAFF",targetEmployeeId:context.user.id},cursor);
+  }
+  const departments=[context.shift.duty,context.shift.outlet.type].filter(Boolean);
+  return page({propertyId:context.user.propertyId,audience:"STAFF",OR:[{targetEmployeeId:context.user.id},{targetEmployeeId:null,targetOutletId:context.shift.outlet.id},{targetEmployeeId:null,targetDepartment:{in:departments}}]},cursor);
+}
+
+export async function ownerEventPage(account:AuthorizedAccount,cursor:string|null,financial:boolean){
+  return page({propertyId:account.propertyId,audience:financial?"OWNER_FINANCIAL":"OWNER_OPERATIONAL"},cursor);
+}

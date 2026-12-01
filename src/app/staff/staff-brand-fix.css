@@ -1,0 +1,16 @@
+.staff-shared-sidebar>.staff-correct-brand{width:100%!important;height:76px!important;display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:0!important;margin:0 0 8px!important;padding:0!important;border:0!important;border-radius:0!important;overflow:hidden!important;text-align:center!important;color:inherit!important}
+.staff-correct-brand>img{width:45px!important;height:37px!important;object-fit:contain!important;object-position:center!important;margin:0!important;padding:0!important;border:0!important}
+.staff-correct-brand>span{max-width:100%!important;display:flex!important;flex-direction:column!important;align-items:center!important}
+.staff-correct-brand b{font:1.08rem/1 Georgia,serif;letter-spacing:.08em;color:#f2c34e}
+.staff-correct-brand small{max-width:100%;font-size:.27rem;letter-spacing:.07em;color:#f6f1df;margin-top:4px;white-space:nowrap}
+@media(min-width:761px){
+  .staff-home-topbar>img,.staff-orders-head>img,.clarify-head>img,.shift-close-head>img,.profile-head>img{display:none!important}
+  .staff-home-brand-title{border-left:0!important}
+  .staff-orders-head{justify-content:flex-end}
+  .clarify-notice{margin-left:auto!important}
+  .profile-head>b{border-left:0!important;margin-left:0!important;padding-left:0!important}
+}
+@media(max-width:760px){
+  .staff-home-topbar>img,.orders-mobile-brand>img,.clarify-head>img,.shift-close-head>img,.profile-head>img,.shift-setup-mobile-head>img{display:none!important}
+  .staff-home-topbar::before,.orders-mobile-brand::before,.clarify-head::before,.shift-close-head::before,.profile-head::before,.shift-setup-mobile-head::before{content:"AJALEYE\A HOTEL · RESTAURANT · BAR · LOUNGE";white-space:pre;font:1rem/1.05 Georgia,serif;letter-spacing:.08em;color:#f2c34e;background:url('/staff-assets/brand/ajaleye-monogram-dark.webp') left center/48px 42px no-repeat;padding:8px 0 7px 50px;text-align:center}
+}

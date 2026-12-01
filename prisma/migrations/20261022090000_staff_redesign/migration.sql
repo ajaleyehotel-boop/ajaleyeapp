@@ -1,0 +1,4 @@
+ALTER TABLE "User" ADD COLUMN "quickPinHash" TEXT;
+ALTER TABLE "Order" ADD COLUMN "serviceLocation" TEXT;
+ALTER TABLE "Order" ADD COLUMN "originDevice" TEXT;
+ALTER TABLE "OrderItem" ADD COLUMN "destination" TEXT NOT NULL DEFAULT 'KITCHEN';

@@ -1,0 +1,58 @@
+{
+  "name": "ajaleye-owner-portal",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "test": "vitest run --pool=threads --maxWorkers=1",
+    "test:production:db": "vitest run --pool=threads --maxWorkers=1 src/lib/production-postgres.integration.test.ts",
+    "test:tasks:db": "vitest run --pool=threads --maxWorkers=1 src/lib/operational-task-postgres.integration.test.ts",
+    "test:discrepancies:db": "vitest run --pool=threads --maxWorkers=1 src/lib/discrepancy-postgres.integration.test.ts",
+    "test:live-updates:db": "vitest run --pool=threads --maxWorkers=1 src/lib/operational-events-postgres.integration.test.ts",
+    "test:property-services:db": "vitest run --pool=threads --maxWorkers=1 src/lib/property-services-postgres.integration.test.ts",
+    "test-week:create": "tsx scripts/development-test-week.mts --action create",
+    "test-week:verify": "tsx scripts/development-test-week.mts --action verify",
+    "test-week:summary": "tsx scripts/development-test-week.mts --action summary",
+    "test-week:remove": "tsx scripts/development-test-week.mts --action remove",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:dev": "prisma migrate dev",
+    "db:seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.0",
+    "bcryptjs": "3.0.2",
+    "jose": "6.1.0",
+    "lucide-react": "0.468.0",
+    "next": "16.4.1",
+    "next-auth": "^5.0.0-beta.32",
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "zod": "4.1.12"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.1.14",
+    "@testing-library/jest-dom": "6.9.1",
+    "@testing-library/react": "16.3.0",
+    "@types/node": "24.10.0",
+    "@types/pg": "^8.23.1",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "eslint": "9.39.1",
+    "eslint-config-next": "16.4.1",
+    "jsdom": "27.1.0",
+    "pg": "^8.23.1",
+    "postcss": "8.5.6",
+    "prisma": "6.19.0",
+    "tailwindcss": "4.1.14",
+    "tsx": "4.20.6",
+    "typescript": "5.9.3",
+    "vitest": "4.0.4"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  }
+}

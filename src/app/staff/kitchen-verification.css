@@ -1,0 +1,2 @@
+.kitchen-verified{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #2e9b72;border-radius:7px;background:#092b27}.kitchen-verified span{color:#86d9b8}.kitchen-verified strong{margin-right:auto}.kitchen-verified button{padding:7px 10px}.kitchen-sequence-help{color:#e9b85b}
+@media(max-width:760px){.kitchen-verified{align-items:flex-start;flex-direction:column}.kitchen-verified strong{margin:0}}

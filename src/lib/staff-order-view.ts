@@ -1,0 +1,27 @@
+import type { RedesignOrder } from "@/lib/staff-redesign";
+type Summary=Pick<RedesignOrder,"status"|"stage"|"served"|"cancelRequested"|"paymentStatus">;
+export const orderFilters=["All Orders","Uncompleted","Pending","Open","Preparing","Ready","Collected","Served","Completed","Cancellation Requested","Cancelled","Unpaid","Part Paid","Paid"] as const;
+export type OrderFilter=typeof orderFilters[number];
+export function orderViewStatus(order:Summary){
+ if(["CANCELLED","VOIDED"].includes(order.status))return "Cancelled";
+ if(order.status==="COMPLETED")return "Completed";
+ if(order.cancelRequested)return "Cancellation Requested";
+ if(order.served)return "Served";
+ if(order.stage==="COLLECTED")return "Collected";
+ if(order.stage==="READY"||order.status==="READY")return "Ready";
+ if(order.stage==="PREPARING")return "Preparing";
+ if(order.status==="DRAFT"||order.status==="SENT_TO_KITCHEN"&&["NEW","ACCEPTED"].includes(order.stage))return "Pending";
+ return order.status==="SENT_TO_KITCHEN"?"Preparing":"Open";
+}
+export function productionServiceLabel(order:Pick<Summary,"stage"|"status">){
+ if(order.stage==="COLLECTED")return "Collected from Kitchen — ready to serve";
+ if(order.stage==="READY"||order.status==="READY")return "Ready in Kitchen — awaiting collection";
+ if(order.stage==="PREPARING")return "Kitchen preparing";
+ if(["NEW","ACCEPTED"].includes(order.stage))return "Waiting for Kitchen";
+ return "Production not required";
+}
+export const canRecordService=(order:Pick<Summary,"stage"|"status"|"served">)=>!order.served&&!['COMPLETED','CANCELLED','VOIDED'].includes(order.status)&&order.stage==='COLLECTED';
+export function matchesOrderFilter(order:Summary,filter:OrderFilter){const status=orderViewStatus(order);if(filter==="All Orders")return true;if(filter==="Uncompleted")return !["Completed","Cancelled"].includes(status);if(filter==="Unpaid"||filter==="Part Paid")return status!=="Cancelled"&&order.paymentStatus===filter;if(filter==="Paid")return order.paymentStatus==="Paid";return status===filter}
+export const orderDate=(value:string)=>new Date(value).toLocaleDateString("en-GB",{day:"2-digit",month:"short",year:"numeric",timeZone:"Africa/Lagos"});
+export const orderDateKey=(value:string)=>new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Africa/Lagos"}).format(new Date(value));
+export function posOrderVisibility(propertyId:string,point:string,createdHere:string[]){return{outlet:{propertyId},OR:[{id:{in:createdHere}},{intendedPaymentPoint:point}]}}

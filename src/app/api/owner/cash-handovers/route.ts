@@ -1,0 +1,7 @@
+import {NextResponse} from "next/server";
+import {z} from "zod";
+import {authorizationStatus,requireOwnerFinancialAccess} from "@/lib/authorization";
+import {changeHandoverAssignment,ownerHandoverAssignments} from "@/lib/owner-cash-handover-service";
+const schema=z.object({action:z.enum(["ASSIGN","REASSIGN","REVOKE"]),handoverId:z.string().min(1),managerId:z.string().optional(),reason:z.string().trim().min(5).max(500).optional(),assignmentVersion:z.number().int().nonnegative().optional()});const headers={"Cache-Control":"private, no-store"};
+export async function GET(){try{const owner=await requireOwnerFinancialAccess();return NextResponse.json(await ownerHandoverAssignments(owner),{headers})}catch(error){const status=authorizationStatus(error)??403;return NextResponse.json({error:status===401?"Unauthorized":"Forbidden"},{status,headers})}}
+export async function POST(request:Request){let owner;try{owner=await requireOwnerFinancialAccess()}catch(error){const status=authorizationStatus(error)??403;return NextResponse.json({error:status===401?"Unauthorized":"Forbidden"},{status,headers})}const parsed=schema.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Check the assignment action."},{status:400,headers});try{return NextResponse.json(await changeHandoverAssignment(owner,parsed.data),{headers})}catch{return NextResponse.json({error:"The assignment could not be changed. Refresh and try again."},{status:409,headers})}}
