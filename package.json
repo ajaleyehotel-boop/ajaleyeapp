@@ -20,6 +20,7 @@
     "test-week:e2e": "node scripts/demo-e2e-smoke.mjs",
     "test-week:pin-reset-e2e": "node scripts/demo-pin-reset-e2e.mjs",
     "test-week:transaction-e2e": "node scripts/demo-transaction-e2e.mjs",
+    "test-week:login-setup-e2e": "node scripts/demo-login-setup-e2e.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:dev": "prisma migrate dev",

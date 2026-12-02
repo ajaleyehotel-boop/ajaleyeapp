@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { ArrowRight, ChefHat, Eye, EyeOff, LockKeyhole, ShieldCheck, UserRound } from "lucide-react";
 import { kitchenLogin } from "@/app/actions/auth";
 import { StaffBrand } from "@/components/StaffSidebar";
+import { AccountPasswordLinks } from "@/components/AccountPasswordLinks";
 
 export function KitchenLoginForm() {
   const [state, action, pending] = useActionState(kitchenLogin, {});
@@ -17,6 +18,7 @@ export function KitchenLoginForm() {
       {state.error && <p className="staff-login-error" role="alert">{state.error}</p>}
       <button className="staff-login-submit" disabled={pending}>{pending ? "Opening Kitchen…" : <>Open Kitchen Board <ArrowRight/></>}</button>
     </form>
+    <AccountPasswordLinks portal="kitchen"/>
     <div className="staff-secure-divider"><span/><ShieldCheck/><span/></div>
     <div className="staff-login-notes">
       <article><span><ChefHat/></span><div><b>Production only</b><p>See food tickets and record what Kitchen actually prepared and issued. Prices, payments and room controls are excluded.</p></div></article>

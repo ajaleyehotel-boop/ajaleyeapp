@@ -533,6 +533,10 @@ model User {
   ownerId                        String?                  @unique
   name                           String
   passwordHash                   String?
+  passwordChangeRequired         Boolean                  @default(false)
+  passwordVersion                Int                      @default(0)
+  accountRecoveryEmail           String?
+  passwordResetTokens            AccountPasswordResetToken[]
   quickPinHash                   String?
   transactionPinHash             String?
   pinFailedAttempts              Int                      @default(0)
@@ -595,6 +599,21 @@ model User {
 /// A short-lived, single-use email link for replacing an employee transaction
 /// PIN. Only a SHA-256 digest is stored; the link token never enters the
 /// database, audit log, or application response body.
+model AccountPasswordResetToken {
+  id             String                 @id @default(cuid())
+  userId         String
+  user           User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash      String                 @unique @db.Char(64)
+  passwordVersion Int
+  expiresAt      DateTime
+  usedAt         DateTime?
+  revokedAt      DateTime?
+  deliveryStatus PinResetDeliveryStatus @default(PENDING)
+  createdAt      DateTime               @default(now())
+
+  @@index([userId, createdAt])
+}
+
 model StaffPinResetToken {
   id               String                 @id @default(cuid())
   propertyId       String

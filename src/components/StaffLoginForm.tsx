@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, Info, LockKeyhole, ShieldCheck, Smartphone, UserRound } from "lucide-react";
 import { staffLogin } from "@/app/actions/auth";
 import { StaffBrand } from "@/components/StaffSidebar";
+import { AccountPasswordLinks } from "@/components/AccountPasswordLinks";
 
 export function StaffLoginForm() {
   const [state, action, pending] = useActionState(staffLogin, {});
@@ -29,7 +30,7 @@ export function StaffLoginForm() {
       <button className="staff-login-submit" disabled={pending}>{pending ? "Signing in…" : <>Sign In <ArrowRight/></>}</button>
     </form>
 
-    <button type="button" className="staff-forgot" title="Password resets are managed by an authorised manager">Forgot password?</button>
+    <AccountPasswordLinks portal="staff"/>
     <Link className="staff-forgot" href="/kitchen/login">Open the separate Kitchen Station →</Link>
     <div className="staff-secure-divider"><span/><ShieldCheck/><span/></div>
     <div className="staff-login-notes">

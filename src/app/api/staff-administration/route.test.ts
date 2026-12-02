@@ -35,7 +35,7 @@ describe("name-based Staff ID registration", () => {
     mocks.createUser.mockImplementation(async ({ data }) => ({ id: "staff-1", name: data.name, email: data.email, staffId: data.staffId }));
     mocks.audit.mockResolvedValue({});
     mocks.transaction.mockImplementation(async callback => callback({
-      $queryRaw: mocks.lock,
+      $executeRaw: mocks.lock,
       user: { findMany: mocks.existing, create: mocks.createUser },
       auditLog: { create: mocks.audit },
     }));

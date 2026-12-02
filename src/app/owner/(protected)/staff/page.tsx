@@ -12,6 +12,7 @@ import {
   UserX,
 } from "lucide-react";
 import { StaffAdministration } from "@/components/StaffAdministration";
+import { OwnerLoginAccounts } from "@/components/OwnerLoginAccounts";
 import { getStaffOverview } from "@/lib/staff";
 
 const money = (value: number) => new Intl.NumberFormat("en-NG", {
@@ -44,6 +45,7 @@ export default async function StaffPage({ searchParams }: {
       <a href="#pin-readiness"><KeyRound/> PIN Readiness</a>
       <a href="#performance"><BarChart3/> Performance</a>
     </nav>
+    <OwnerLoginAccounts/>
     <StaffAdministration/>
     <section className="staff-overview">
       <Panel id="departments" title="Staff by Service Area" Icon={Building2}>{data.departments.length ? <div className="staff-donut"><div style={{ background: donut(data.departments.map((item) => item.percentage)) }}><span>{data.assignedStaff}<small>Assigned staff</small></span></div><ul>{data.departments.map((item, index) => <li key={item.name}><i style={{ background: colors[index % colors.length] }}/><span>{item.name}</span><b>{item.count}</b><small>{item.percentage}%</small></li>)}</ul></div> : <Empty text="No service-area assignments recorded."/>}</Panel>

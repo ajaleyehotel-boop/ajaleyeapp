@@ -22,6 +22,13 @@ export function staffPinEmailIsConfigured() {
   try { mailSettings(); return true; } catch { return false; }
 }
 
+export async function sendAccountRecoveryEmail(to: string, token: string) {
+  const settings = mailSettings();
+  const url = `${settings.base}/account-password-reset#token=${encodeURIComponent(token)}`;
+  const transport = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user: settings.user, pass: settings.password }, disableFileAccess: true, disableUrlAccess: true });
+  await transport.sendMail({ from: { name: settings.fromName, address: settings.user }, to, subject: "Reset your Ajaleye account password", text: `Use this private link to reset your account password:\n${url}\n\nThis link expires in 15 minutes and works once. If you did not request this, ignore this message.`, html: `<p>Use this private link to reset your account password:</p><p><a href="${escapeHtml(url)}">Reset account password</a></p><p>This link expires in 15 minutes and works once. If you did not request this, ignore this message.</p>` });
+}
+
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]!);
 
 export async function sendStaffPinEmail({ to, name, token, mode }: PinEmailInput) {

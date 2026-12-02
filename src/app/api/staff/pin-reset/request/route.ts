@@ -27,7 +27,7 @@ export async function POST(request: Request) {
   const now = new Date();
   const staffId = parsed.data.staffId.toUpperCase();
   const user = await prisma.$transaction(async transaction => {
-    await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${resetRequestLock}))`;
+    await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${resetRequestLock}))`;
     const recentRequests = await transaction.auditLog.count({ where: { userId: requester.id, action: resetRequestAction, createdAt: { gte: new Date(now.getTime() - 15 * 60_000) } } });
     const employee = recentRequests < 10 ? await transaction.user.findFirst({
       where: {

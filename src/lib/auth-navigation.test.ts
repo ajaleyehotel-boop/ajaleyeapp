@@ -6,9 +6,9 @@ vi.mock("@/lib/prisma",()=>({prisma:{user:{findUnique:m.find}}}));
 vi.mock("next-auth",()=>({default:(config:{callbacks:{jwt:Callback}})=>{m.jwt=config.callbacks.jwt;return{handlers:{},auth:vi.fn(),signIn:vi.fn(),signOut:vi.fn()}}}));
 import "../../auth";
 describe("navigation authentication identity resolution",()=>{
- beforeEach(()=>vi.clearAllMocks());
- it("does not re-resolve an already signed account ID on every navigation",async()=>{const result=await m.jwt!({token:{userId:"pos-1",email:"pos@example.invalid"}});expect(result.userId).toBe("pos-1");expect(m.find).not.toHaveBeenCalled()});
- it("uses the verified credentials account ID at sign-in",async()=>{const result=await m.jwt!({token:{email:"pos@example.invalid"},user:{id:"pos-1"},account:{provider:"credentials"}});expect(result.userId).toBe("pos-1");expect(m.find).not.toHaveBeenCalled()});
+ beforeEach(()=>{vi.clearAllMocks();m.find.mockResolvedValue({id:"pos-1",active:true,passwordChangeRequired:false,passwordVersion:0})});
+ it("revalidates the signed account by ID to enforce password resets",async()=>{const result=await m.jwt!({token:{userId:"pos-1",email:"pos@example.invalid"}});expect(result.userId).toBe("pos-1");expect(m.find).toHaveBeenCalledWith(expect.objectContaining({where:{id:"pos-1"}}))});
+ it("uses the verified credentials account ID at sign-in",async()=>{const result=await m.jwt!({token:{email:"pos@example.invalid"},user:{id:"pos-1"},account:{provider:"credentials"}});expect(result.userId).toBe("pos-1");expect(m.find).toHaveBeenCalledWith(expect.objectContaining({where:{id:"pos-1"}}))});
  it("replaces the previous identity when signing into another POS",async()=>{const result=await m.jwt!({token:{userId:"old-pos"},user:{id:"new-pos"},account:{provider:"credentials"}});expect(result.userId).toBe("new-pos")});
- it("still resolves an OAuth or legacy session without an internal account ID",async()=>{m.find.mockResolvedValue({id:"owner-1"});const result=await m.jwt!({token:{email:"owner@example.invalid"}});expect(result.userId).toBe("owner-1");expect(m.find).toHaveBeenCalledWith({where:{email:"owner@example.invalid"}})});
+ it("does not restore revoked or legacy sessions from email alone",async()=>{const result=await m.jwt!({token:{email:"owner@example.invalid"}});expect(result.userId).toBeUndefined();expect(m.find).not.toHaveBeenCalled()});
 });

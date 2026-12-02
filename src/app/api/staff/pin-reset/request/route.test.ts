@@ -27,7 +27,7 @@ import { POST } from "./route";
 const request = (body: unknown = { staffId: "st-024" }) => new Request("http://localhost/api/staff/pin-reset/request", { method: "POST", body: JSON.stringify(body) });
 const genericMessage = "If an active staff account matches, a private reset link will be sent to its registered email.";
 const transactionClient = () => ({
-  $queryRaw: mocks.lock,
+  $executeRaw: mocks.lock,
   auditLog: { count: mocks.auditCount, create: mocks.auditCreate },
   user: { findFirst: mocks.findUser },
 });
@@ -143,7 +143,7 @@ describe("staff PIN reset request", () => {
       await previous;
       try {
         const client: TransactionClient = {
-          $queryRaw: mocks.lock,
+          $executeRaw: mocks.lock,
           user: { findFirst: mocks.findUser },
           auditLog: {
             count: vi.fn().mockImplementation(async ({ where }: { where: { entityId?: string } }) => where.entityId

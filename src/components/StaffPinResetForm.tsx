@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, KeyRound, ShieldCheck } from "lucide-react";
 import { StaffBrand } from "@/components/StaffSidebar";
 
@@ -12,8 +12,10 @@ export function StaffPinResetForm() {
   const [message, setMessage] = useState("");
   const [success, setSuccess] = useState(false);
   const [busy, setBusy] = useState(false);
+  const capturedToken = useRef<string | null>(null);
   useEffect(() => {
-    const value = new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
+    const value = capturedToken.current ?? new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
+    capturedToken.current = value;
     if (value) window.history.replaceState(null, "", "/staff-pin-reset");
     let active = true;
     queueMicrotask(() => {

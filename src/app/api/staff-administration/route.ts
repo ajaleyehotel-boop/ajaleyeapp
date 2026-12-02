@@ -33,7 +33,7 @@ export async function POST(request: Request) {
     const candidates = staffIdCandidatesFromName(body.name);
     if (!candidates.length) return NextResponse.json({ error: "Enter a name that can produce a two-to-five character Staff ID." }, { status: 400, headers });
     const user = await prisma.$transaction(async transaction => {
-      await transaction.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('ajaleye:staff-registration'))`;
+      await transaction.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('ajaleye:staff-registration'))`;
       const existing = await transaction.user.findMany({ where: { OR: [{ staffId: { in: candidates } }, { email }] }, select: { staffId: true, email: true } });
       if (existing.some(user => user.email.toLowerCase() === email)) throw new Error("STAFF_EMAIL_EXISTS");
       const used = new Set(existing.map(user => user.staffId).filter((value): value is string => Boolean(value)));
