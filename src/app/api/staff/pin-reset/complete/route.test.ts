@@ -69,6 +69,7 @@ describe("complete staff PIN reset", () => {
     ["failed delivery", { deliveryStatus: "FAILED" }],
     ["inactive employee", { user: { ...validRow().user, active: false } }],
     ["POS account", { user: { ...validRow().user, permissions: ["pos.login"] } }],
+    ["Kitchen Station account", { user: { ...validRow().user, permissions: ["kitchen.station"] } }],
     ["cross-property subject", { user: { ...validRow().user, propertyId: "other-hotel" } }],
   ])("rejects an %s reset row with the same generic error", async (_label, change) => {
     mocks.findToken.mockResolvedValue({ ...validRow(), ...change });
@@ -84,7 +85,7 @@ describe("complete staff PIN reset", () => {
     expect(response.status).toBe(200);
     expect(mocks.tokenUpdateMany).toHaveBeenNthCalledWith(1, { where: { id: "reset-1", usedAt: null, revokedAt: null, expiresAt: { gt: expect.any(Date) }, deliveryStatus: "SENT" }, data: { usedAt: expect.any(Date) } });
     expect(mocks.userUpdateMany).toHaveBeenCalledWith({
-      where: { id: "staff-1", propertyId: "hotel-1", active: true, role: { in: ["STAFF", "MANAGER"] }, NOT: { permissions: { has: "pos.login" } } },
+      where: { id: "staff-1", propertyId: "hotel-1", active: true, role: { in: ["STAFF", "MANAGER"] }, NOT: { permissions: { hasSome: ["pos.login", "kitchen.station"] } } },
       data: { transactionPinHash: "peppered-bcrypt-pin-hash", pinFailedAttempts: 0, pinLockedUntil: null, pinUpdatedAt: expect.any(Date), transactionPinVersion: { increment: 1 } },
     });
     expect(mocks.tokenUpdateMany).toHaveBeenNthCalledWith(2, { where: { userId: "staff-1", id: { not: "reset-1" }, usedAt: null, revokedAt: null }, data: { revokedAt: expect.any(Date) } });

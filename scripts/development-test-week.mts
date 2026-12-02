@@ -1,6 +1,6 @@
 import { PrismaClient, Prisma, LaundryEventType } from "@prisma/client";
 import { hash } from "bcryptjs";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
@@ -44,15 +44,21 @@ const accounts = [
   ['owner','Fictional Owner','OWNER',['*']],
   ['manager1','Fictional Operations Manager','MANAGER',['operations:read','tasks:assign','tasks:priority','tasks:due','tasks:reassign','tasks:review','tasks:request-explanation','hall.booking.manage','notifications:read']],
   ['manager2','Fictional Independent Manager','MANAGER',['operations:read','tasks:assign','tasks:review','hall.booking.manage','notifications:read']],
-  ['reception','Fictional Reception Cashier','STAFF',['orders:create','payments:collect','rooms:manage','notifications:read']],
-  ['indoor','Fictional Indoor Bar Server','STAFF',['order.create','bar.serve','payment.indoor_bar','notifications:read']],
-  ['lounge','Fictional Lounge Server','STAFF',['order.create','lounge.serve','payment.lounge','notifications:read']],
-  ['kitchen','Fictional Kitchen Cook','STAFF',['kitchen.record_production','notifications:read']],
-  ['laundry','Fictional Laundry Attendant','STAFF',['laundry:manage','notifications:read']],
-  ['hallstaff','Fictional Hall Attendant','STAFF',['orders:create','notifications:read']],
+  ['reception','Fictional Reception Cashier','STAFF',['reservation.manage','order.create','order.view_assigned','payment.reception','variance.explain','task.execute']],
+  ['indoor','Fictional Indoor Bar Server','STAFF',['order.create','order.view_assigned','payment.indoor_bar','variance.explain','task.execute']],
+  ['lounge','Fictional Lounge Server','STAFF',['order.create','order.view_assigned','payment.lounge','variance.explain','task.execute']],
+  ['kitchen','Fictional Kitchen Cook','STAFF',['kitchen.record_production','variance.explain','task.execute']],
+  ['laundry','Fictional Laundry Attendant','STAFF',['laundry.manage','task.execute']],
+  ['hallstaff','Fictional Hall Attendant','STAFF',['hall.manage','order.create','task.execute']],
   ['pos_rcp','Reception POS Centre','STAFF',['pos.login']], ['pos_ibr','Indoor Bar POS Centre','STAFF',['pos.login']], ['pos_lng','Lounge POS Centre','STAFF',['pos.login']],
+  ['kitchen_station','Kitchen Station','STAFF',['kitchen.station']],
 ] as const;
-const fixedStaffIds:Record<string,string>={pos_rcp:'RCP-01',pos_ibr:'IBR-01',pos_lng:'LNG-01',kitchen:'KIT-STAFF-001',indoor:'IBR-STAFF-001',lounge:'LNG-STAFF-001'};
+const fixedStaffIds:Record<string,string>={reception:'FICCA',indoor:'FICSE',lounge:'FISER',kitchen:'FICCO',laundry:'FICAT',hallstaff:'FIATT',pos_rcp:'RCP-01',pos_ibr:'IBR-01',pos_lng:'LNG-01',kitchen_station:'KIT-01'};
+const roomInventory = Array.from({length:19},(_,index)=>({
+  number:String(101+index),
+  type:index<8?'Standard':index<18?'Executive':'Suite',
+}));
+const reservationRoomNumbers=['101','102','109','110','119'] as const;
 
 const orderDefs = [
   // day, key, outlet, staff, service, status, product keys/qty, payments
@@ -74,17 +80,25 @@ async function create() {
   const password = process.env.AJAL_TEST_WEEK_PASSWORD;
   if (!password || password.length < 14) refuse("AJAL_TEST_WEEK_PASSWORD must be a non-committed 14+ character local secret.");
   const passwordHash = await hash(password, 10);
+  const stationPassword = process.env.AJAL_TEST_WEEK_STATION_PASSWORD;
+  if (!stationPassword || stationPassword.length < 14) refuse("AJAL_TEST_WEEK_STATION_PASSWORD must be a distinct non-committed 14+ character local secret.");
+  if (stationPassword === password) refuse("AJAL_TEST_WEEK_STATION_PASSWORD must differ from AJAL_TEST_WEEK_PASSWORD.");
+  const stationPasswordHash = await hash(stationPassword, 10);
+  const staffPin = process.env.AJAL_TEST_WEEK_STAFF_PIN;
+  if (!staffPin || !/^\d{4}$/.test(staffPin)) refuse("AJAL_TEST_WEEK_STAFF_PIN must be a non-committed four-digit test PIN.");
+  const pinPepper = process.env.STAFF_PIN_PEPPER ?? process.env.AUTH_SECRET;
+  if (!pinPepper || pinPepper.length < 32) refuse("STAFF_PIN_PEPPER or AUTH_SECRET must contain at least 32 characters so test PINs match the application verifier.");
+  const transactionPinHash = async (userId:string) => hash(createHmac('sha256',pinPepper).update(`${userId}:${staffPin}`,'utf8').digest('base64url'),12);
 
   await prisma.$transaction(async tx => {
     await tx.property.create({data:{id:id('property'),name:`Fictional Ajaleye Test Hotel (${runId})`,currency:'NGN',timezone:'Africa/Lagos'}});
     const outletDefs = [['hotel','Test Hotel','HOTEL'],['restaurant','Test Restaurant','RESTAURANT'],['bar','Test Indoor Bar','BAR'],['lounge','Test Lounge','LOUNGE']] as const;
     for (const [key,name,type] of outletDefs) await tx.outlet.create({data:{id:id(`outlet_${key}`),propertyId:id('property'),name,code:`${runId}_${key}`.slice(-40),type}});
-    for (const [key,name,role,permissions] of accounts) await tx.user.create({data:{id:id(`user_${key}`),propertyId:id('property'),email:`${runId.toLowerCase()}.${key}@example.test`,staffId:role==='STAFF'?(fixedStaffIds[key]??id(`staff_${key}`)):null,ownerId:role==='OWNER'?id('owner'):null,name,passwordHash,quickPinHash: key.startsWith('pos_')?null:passwordHash,role,active:true,permissions:[...permissions]}});
-    const mappings: Record<string,string[]>={owner:['hotel','restaurant','bar','lounge'],manager1:['hotel','restaurant','bar','lounge'],manager2:['hotel','restaurant','bar','lounge'],reception:['hotel','restaurant'],indoor:['bar'],lounge:['lounge'],kitchen:['restaurant'],laundry:['hotel'],hallstaff:['restaurant'],pos_rcp:['hotel'],pos_ibr:['bar'],pos_lng:['lounge']};
+    for (const [key,name,role,permissions] of accounts) {const userId=id(`user_${key}`),individual=role==='STAFF'&&!key.startsWith('pos_')&&key!=='kitchen_station';await tx.user.create({data:{id:userId,propertyId:id('property'),email:`${runId.toLowerCase()}.${key}@example.test`,staffId:role==='STAFF'?fixedStaffIds[key]:null,ownerId:role==='OWNER'?id('owner'):null,name,passwordHash:key==='kitchen_station'?stationPasswordHash:passwordHash,transactionPinHash:individual?await transactionPinHash(userId):null,transactionPinVersion:individual?1:0,role,active:true,permissions:[...permissions]}})};
+    const mappings: Record<string,string[]>={owner:['hotel','restaurant','bar','lounge'],manager1:['hotel','restaurant','bar','lounge'],manager2:['hotel','restaurant','bar','lounge'],reception:['hotel','restaurant'],indoor:['bar'],lounge:['lounge'],kitchen:['restaurant'],laundry:['hotel'],hallstaff:['restaurant'],pos_rcp:['hotel'],pos_ibr:['bar'],pos_lng:['lounge'],kitchen_station:['restaurant']};
     for (const [u, outs] of Object.entries(mappings)) for (const o of outs) await tx.userOutlet.create({data:{userId:id(`user_${u}`),outletId:id(`outlet_${o}`)}});
     for (const [name,price] of [['Standard',4500000],['Executive',6500000],['Suite',11000000]] as const) await tx.roomType.create({data:{id:id(`roomtype_${name.toLowerCase()}`),propertyId:id('property'),name,baseRateMinor:BigInt(price)}});
-    const rooms=[...Array.from({length:8},(_,i)=>['Standard',`TST-S${String(i+1).padStart(2,'0')}`]),...Array.from({length:10},(_,i)=>['Executive',`TST-E${String(i+1).padStart(2,'0')}`]),['Suite','TST-U01']];
-    for (const [type,number] of rooms) await tx.room.create({data:{id:id(`room_${number}`),outletId:id('outlet_hotel'),roomTypeId:id(`roomtype_${type.toLowerCase()}`),number,status:'AVAILABLE'}});
+    for (const {type,number} of roomInventory) await tx.room.create({data:{id:id(`room_${number}`),outletId:id('outlet_hotel'),roomTypeId:id(`roomtype_${type.toLowerCase()}`),number,status:'AVAILABLE'}});
     await tx.hall.create({data:{id:id('hall'),propertyId:id('property'),name:'Fictional Test Hall',capacity:120,rentalRateMinor:15000000n}});
     for (const [name,cap] of [['Lounge T1',4],['Lounge T2',6]] as const) await tx.diningTable.create({data:{id:id(`table_${name.slice(-2)}`),outletId:id('outlet_lounge'),name,capacity:cap}});
     const products=[['jollof','Test Jollof Meal','FOOD',350000],['grill','Test Grilled Meal','FOOD',400000],['beer','Test Malt Drink','DRINK',200000],['mocktail','Test Mocktail','DRINK',350000],['water','Test Water','DRINK',100000]] as const;
@@ -93,13 +107,16 @@ async function create() {
   });
 
   // Shifts, reservations and guests are setup around the deterministic historical clock.
-  for (const [key,,,] of accounts.filter(a=>a[2]==='STAFF'&&!a[0].startsWith('pos_'))) {
+  for (const [key,,,] of accounts.filter(a=>a[2]==='STAFF'&&!a[0].startsWith('pos_')&&a[0]!=='kitchen_station')) {
     const outlet = key==='indoor'?'bar':key==='lounge'?'lounge':key==='kitchen'||key==='hallstaff'?'restaurant':'hotel';
-    await prisma.shift.create({data:{id:id(`shift_${key}`),outletId:id(`outlet_${outlet}`),userId:id(`user_${key}`),terminalId:key==='indoor'?'IBR-01':key==='lounge'?'LNG-01':'RCP-01',duty:key==='kitchen'?'KITCHEN':key==='laundry'?'LAUNDRY':'ORDER_TAKING',openingCashMinor:key==='reception'?1000000n:0n,startedAt:at(0,6),endedAt:at(6,23),closeStatus:key==='reception'?'SUBMITTED':'CLOSED',submittedAt:at(6,23)}});
+    // Production integrity requires the employee's shift to be active when its
+    // append-only evidence is inserted. The historical shifts are closed only
+    // after every scenario record has been created below.
+    await prisma.shift.create({data:{id:id(`shift_${key}`),outletId:id(`outlet_${outlet}`),userId:id(`user_${key}`),terminalId:key==='indoor'?'IBR-01':key==='lounge'?'LNG-01':'RCP-01',duty:key==='kitchen'?'KITCHEN':key==='laundry'?'LAUNDRY':'ORDER_TAKING',openingCashMinor:key==='reception'?1000000n:0n,startedAt:at(0,6),endedAt:null,closeStatus:'ACTIVE',submittedAt:null}});
   }
   for (let i=0;i<5;i++) {
     await prisma.guest.create({data:{id:id(`guest_${i}`),propertyId:id('property'),name:`Fictional Guest ${i+1}`,phone:i===4?'+234000000000':null,email:null}});
-    await prisma.reservation.create({data:{id:id(`reservation_${i}`),reference:ref(`RES-${i+1}`),roomId:id(`room_${i<2?`TST-S0${i+1}`:i<4?`TST-E0${i-1}`:'TST-U01'}`),guestId:id(`guest_${i}`),status:i===4?'CONFIRMED':i===3?'CHECKED_IN':'CHECKED_OUT',checkInAt:at(i,14),checkOutAt:at(Math.min(i+2,7),11),actualCheckInAt:i<4?at(i,14):null,actualCheckOutAt:i<3?at(i+2,10):null}});
+    await prisma.reservation.create({data:{id:id(`reservation_${i}`),reference:ref(`RES-${i+1}`),roomId:id(`room_${reservationRoomNumbers[i]}`),guestId:id(`guest_${i}`),status:i===4?'CONFIRMED':i===3?'CHECKED_IN':'CHECKED_OUT',checkInAt:at(i,14),checkOutAt:at(Math.min(i+2,7),11),actualCheckInAt:i<4?at(i,14):null,actualCheckOutAt:i<3?at(i+2,10):null}});
   }
   await prisma.hallBooking.create({data:{id:id('hall_tentative'),reference:ref('HALL-TENT'),propertyId:id('property'),hallId:id('hall'),eventName:'Fictional Planning Hold',clientName:'Fictional Client A',startsAt:at(5,9),endsAt:at(5,12),bookingMinor:10000000n,status:'TENTATIVE',holdExpiresAt:at(4,18),createdById:id('user_manager1')}});
   await prisma.hallBooking.create({data:{id:id('hall_confirmed'),reference:ref('HALL-CONF'),propertyId:id('property'),hallId:id('hall'),eventName:'Fictional Test Reception',clientName:'Fictional Client B',startsAt:at(4,16),endsAt:at(4,22),bookingMinor:15000000n,status:'CONFIRMED',createdById:id('user_manager1'),confirmedById:id('user_manager1'),payments:{create:{id:id('hall_payment'),reference:ref('HPAY-1'),amountMinor:15000000n,receivedAt:at(2,12)}}}});
@@ -135,7 +152,7 @@ async function create() {
   for(const [key,type,title,area,assignee,status,res] of taskDefs){const task=await prisma.operationalTask.create({data:{id:id(`task_${key}`),propertyId:id('property'),type,status,title,note:`${runId} operational test`,serviceArea:area,priority:key==='maint'?'HIGH':'NORMAL',reservationId:res?id(res):null,hallBookingId:key==='hall'?id('hall_confirmed'):null,assignedToId:id(`user_${assignee}`),createdById:id('user_manager1'),acknowledgedAt:['ACKNOWLEDGED','IN_PROGRESS','COMPLETED'].includes(status)?at(4,9):null,startedAt:['IN_PROGRESS','COMPLETED'].includes(status)?at(4,10):null,completedAt:status==='COMPLETED'?at(4,11):null,dueAt:at(5,10)}});await prisma.operationalTaskEvent.create({data:{id:id(`task_event_${key}`),taskId:task.id,actorId:id('user_manager1'),action:'ASSIGNED',toStatus:'ASSIGNED',idempotencyKey:id(`task_event_${key}`),payloadHash:payload(key),createdAt:at(4,8)}})}
   await prisma.serviceAssignment.create({data:{id:id('service_assignment'),propertyId:id('property'),orderId:id('order_LOUNGE1'),previousEmployeeId:id('user_lounge'),receivingEmployeeId:id('user_hallstaff'),requestedById:id('user_manager1'),approvedById:id('user_manager1'),reason:'Fictional service handover',status:'ACCEPTED',acceptedAt:at(2,18),idempotencyKey:id('service_assignment'),payloadHash:payload('handover'),acceptanceIdempotencyKey:id('service_assignment_accept'),acceptancePayloadHash:payload('accept')}});
   await prisma.order.update({where:{id:id('order_LOUNGE1')},data:{currentServiceEmployeeId:id('user_hallstaff')}});
-  for(const [key,status,due,paid] of [['delivered','DELIVERED',2,true],['ready','READY',4,true],['overdue','WASHING',1,false]] as const){const rate=id('rate_Test_Shirt');const order=await prisma.laundryOrder.create({data:{id:id(`laundry_${key}`),reference:ref(`LDR-${key}`),propertyId:id('property'),guestName:`Fictional Laundry ${key}`,roomNumber:'TST-S01',itemSummary:'2 Test Shirts',service:'WASH_AND_IRON',status,paymentStatus:paid?'PAID':'UNPAID',amountMinor:300000n,dueAt:at(due,15),paidAt:paid?at(due,14):null,deliveredAt:status==='DELIVERED'?at(due,16):null,createdAt:at(0,9),items:{create:{id:id(`laundry_item_${key}`),serviceRateId:rate,itemNameSnapshot:'Test Shirt',quantity:2,unitPriceMinor:150000n,totalMinor:300000n}}}});const eventTypes:LaundryEventType[]=['RECEIVED','ITEM_COUNT_CONFIRMED',...(status==='WASHING'?['PROCESSING_STARTED' as const]:['PROCESSING_STARTED' as const,'READY' as const,...(status==='DELIVERED'?['DELIVERED' as const]:[])])];for(const [n,type] of eventTypes.entries()) await prisma.laundryEvent.create({data:{id:id(`laundry_event_${key}_${n}`),laundryOrderId:order.id,actorId:id('user_laundry'),type,itemCount:n<2?2:null,note:key==='overdue'&&n===2?'Fictional missing-item incident recorded separately':null,idempotencyKey:id(`laundry_event_${key}_${n}`),payloadHash:payload([key,n]),createdAt:at(Math.min(due,6),9+n)}})}
+  for(const [key,status,due,paid] of [['delivered','DELIVERED',2,true],['ready','READY',4,true],['overdue','WASHING',1,false]] as const){const rate=id('rate_Test_Shirt');const order=await prisma.laundryOrder.create({data:{id:id(`laundry_${key}`),reference:ref(`LDR-${key}`),propertyId:id('property'),guestName:`Fictional Laundry ${key}`,roomNumber:'101',itemSummary:'2 Test Shirts',service:'WASH_AND_IRON',status,paymentStatus:paid?'PAID':'UNPAID',amountMinor:300000n,dueAt:at(due,15),paidAt:paid?at(due,14):null,deliveredAt:status==='DELIVERED'?at(due,16):null,createdAt:at(0,9),items:{create:{id:id(`laundry_item_${key}`),serviceRateId:rate,itemNameSnapshot:'Test Shirt',quantity:2,unitPriceMinor:150000n,totalMinor:300000n}}}});const eventTypes:LaundryEventType[]=['RECEIVED','ITEM_COUNT_CONFIRMED',...(status==='WASHING'?['PROCESSING_STARTED' as const]:['PROCESSING_STARTED' as const,'READY' as const,...(status==='DELIVERED'?['DELIVERED' as const]:[])])];for(const [n,type] of eventTypes.entries()) await prisma.laundryEvent.create({data:{id:id(`laundry_event_${key}_${n}`),laundryOrderId:order.id,actorId:id('user_laundry'),type,itemCount:n<2?2:null,note:key==='overdue'&&n===2?'Fictional missing-item incident recorded separately':null,idempotencyKey:id(`laundry_event_${key}_${n}`),payloadHash:payload([key,n]),createdAt:at(Math.min(due,6),9+n)}})}
   await prisma.laundryEvent.create({data:{id:id('laundry_incident'),laundryOrderId:id('laundry_overdue'),actorId:id('user_laundry'),type:'INCIDENT',itemCount:1,note:'One fictional item reported damaged',idempotencyKey:id('laundry_incident'),payloadHash:payload('incident'),createdAt:at(2,12)}});
   const vc=await prisma.varianceCase.create({data:{id:id('variance_pending'),reference:ref('VAR-PENDING'),propertyId:id('property'),orderId:id('order_LOUNGE1'),orderItemId:id('item_LOUNGE1_grill'),productionTicketId:id('ticket_LOUNGE1_KITCHEN'),salesStaffId:id('user_lounge'),kitchenStaffId:id('user_kitchen'),salesQuantity:new Prisma.Decimal(2),kitchenQuantity:new Prisma.Decimal(1),status:'PENDING_REVIEW',detectionRule:'PRODUCTION_QUANTITY_MISMATCH',sourceType:'ProductionTicket',sourceId:id('ticket_LOUNGE1_KITCHEN'),sourceVersion:0,evidence:{runId},respondents:{create:[{id:id('respondent_lounge'),userId:id('user_lounge'),role:'ORDERING_STAFF'},{id:id('respondent_kitchen'),userId:id('user_kitchen'),role:'PRODUCTION_STAFF'}]}}});
   await prisma.varianceCaseResponse.create({data:{id:id('variance_response'),caseId:vc.id,respondentId:id('respondent_kitchen'),userId:id('user_kitchen'),kind:'INITIAL',explanation:'Fictional item rejected during quality check.',idempotencyKey:id('variance_response'),payloadHash:payload('response'),verificationRef:id('verification_variance')}});
@@ -154,11 +171,15 @@ async function create() {
   await prisma.purchaseOrder.create({data:{id:id('purchase'),reference:ref('PO-1'),idempotencyKey:id('purchase'),propertyId:id('property'),outletId:id('outlet_restaurant'),supplierId:supplier.id,requestedById:id('user_manager1'),expectedDeliveryAt:at(8,10),priority:'NORMAL',notes:'Fictional low-stock replenishment awaiting owner approval',status:'PENDING_APPROVAL',totalMinor:4000000n,items:{create:{id:id('purchase_item'),productId:id('product_grill'),purchaseUnit:'portion',quantity:new Prisma.Decimal(20),estimatedUnitCostMinor:200000n,estimatedTotalMinor:4000000n}}}});
   await prisma.notification.createMany({data:[{id:id('notification_low'),propertyId:id('property'),userId:id('user_manager1'),type:'LOW_STOCK',title:'Stock attention required',body:'A configured item is below its reorder level.',entityType:'InventoryItem',entityId:id('inventory_grill'),createdAt:at(5,8)},{id:id('notification_guest'),propertyId:id('property'),userId:id('user_reception'),type:'ROOM_ISSUE',title:'Guest follow-up assigned',body:'A fictional guest request requires attention.',entityType:'OperationalTask',entityId:id('task_guest'),createdAt:at(5,9)}]});
 
+  for (const [key,,,] of accounts.filter(a=>a[2]==='STAFF'&&!a[0].startsWith('pos_')&&a[0]!=='kitchen_station')) {
+    await prisma.shift.update({where:{id:id(`shift_${key}`)},data:{endedAt:at(6,23),closeStatus:key==='reception'?'SUBMITTED':'CLOSED',submittedAt:at(6,23)}});
+  }
+
   const daily=Array.from({length:7},(_,day)=>{const rows=manifestOrders.filter(o=>o.businessDay===day);return {date:at(day,12).toISOString().slice(0,10),recordedSalesMinor:rows.reduce((s,o)=>s+o.totalMinor,0),paymentsCollectedMinor:rows.reduce((s,o)=>s+o.collectedMinor,0),outstandingMinor:rows.reduce((s,o)=>s+o.outstandingMinor,0)}});
   const manifest={schemaVersion:1,runId,property:{id:id('property'),name:`Fictional Ajaleye Test Hotel (${runId})`,timezone:'Africa/Lagos'},businessDates:daily.map(d=>d.date),scenarioReferences:{orders:manifestOrders.map(o=>o.reference),hall:[ref('HALL-TENT'),ref('HALL-CONF')],handovers:['match','short','pending'].map(k=>ref(`HND-${k}`))},orders:manifestOrders,financialDefinitions:{recordedSales:'Order.totalMinor once per non-cancelled fictional order; room-charge posting is included once.',paymentsCollected:'Only SETTLED Payment.amountMinor; pending transfers and recorded room charges are excluded.',outstanding:'max(order total minus settled payments, zero), without item-level payment allocation.',cashHandovers:'Durable expected/submitted/received snapshots; not sales.',refunds:'None.',complimentary:'None.'},daily,weekly:{recordedSalesMinor:daily.reduce((s,d)=>s+d.recordedSalesMinor,0),paymentsCollectedMinor:daily.reduce((s,d)=>s+d.paymentsCollectedMinor,0),outstandingMinor:daily.reduce((s,d)=>s+d.outstandingMinor,0)},expectedVisibility:{manager:'References, quantities, stages, responsibility, timing, tasks, clarification and settlement status; no prices/totals/costs.',owner:'Authorized operational records and financial totals.',staff:'Own outlet/duty/assignment records only.'},unsupported:['No authoritative debtor/contact-attempt model exists; outstanding order and minimal guest contact are recorded, but no fabricated debt workflow.','No item-level payment allocation exists; quantity paid is not inferred.','No general inventory consumption linkage from production events exists; opening/receipt movements are recorded without fabricated sale consumption.']};
   await mkdir(resolve('.tmp','development-test-weeks'),{recursive:true}); await writeFile(manifestPath,JSON.stringify(manifest,null,2));
   const accessPath=resolve('.tmp','development-test-weeks',`${runId}-local-access.txt`);
-  await writeFile(accessPath,[`Run: ${runId}`,`Property: ${manifest.property.name}`,`Local password (all fictional test accounts): ${password}`,'','Staff portal centre sign-ins:','Reception POS Centre: RCP-01','Indoor Bar POS Centre: IBR-01','Lounge POS Centre: LNG-01','','Individual operational staff:','Kitchen employee: KIT-STAFF-001','Indoor Bar employee: IBR-STAFF-001','Lounge employee: LNG-STAFF-001','','Owner and manager sign-ins:',...accounts.filter(a=>['owner','manager1','manager2'].includes(a[0])).map(a=>`${a[1]}: ${runId.toLowerCase()}.${a[0]}@example.test`),'','Kitchen, Indoor Bar and Lounge use individually authenticated employees with active scoped shifts. Centre accounts never become responsible operational actors.'].join('\n'),{mode:0o600});
+  await writeFile(accessPath,[`Run: ${runId}`,`Property: ${manifest.property.name}`,`Local password (all fictional test accounts): ${password}`,`Four-digit staff PIN: ${staffPin}`,'','Shared station sign-ins:','Reception POS Centre: RCP-01','Indoor Bar POS Centre: IBR-01','Lounge POS Centre: LNG-01','Kitchen Station: KIT-01',`Kitchen Station password: ${stationPassword}`,'','Individual operational staff:','Reception employee: FICCA','Indoor Bar employee: FICSE','Lounge employee: FISER','Kitchen employee: FICCO','Laundry employee: FICAT','Hall employee: FIATT','','Owner and manager sign-ins:',...accounts.filter(a=>['owner','manager1','manager2'].includes(a[0])).map(a=>`${a[1]}: ${runId.toLowerCase()}.${a[0]}@example.test`),'','Every individual action uses the four-digit staff PIN. KIT-01 is a production-only station, has no POS permission or shift, and never becomes the responsible employee.'].join('\n'),{mode:0o600});
   console.log(JSON.stringify({created:true,runId,database:target.db,propertyId:id('property'),manifest:manifestPath,dates:manifest.businessDates,credentialsPrinted:false},null,2));
 }
 
@@ -171,10 +192,18 @@ async function summary() {
 async function verify() {
   const property=await prisma.property.findUnique({where:{id:id('property')}}); if(!property) refuse("run not found.");
   const checks:Record<string,boolean>={};
-  checks.roomMix=(await prisma.room.count({where:{outlet:{propertyId:property.id}}}))===19 && (await prisma.room.count({where:{outlet:{propertyId:property.id},roomType:{name:'Standard'}}}))===8 && (await prisma.room.count({where:{outlet:{propertyId:property.id},roomType:{name:'Executive'}}}))===10 && (await prisma.room.count({where:{outlet:{propertyId:property.id},roomType:{name:'Suite'}}}))===1;
+  const actualRooms=await prisma.room.findMany({where:{outlet:{propertyId:property.id}},select:{number:true,roomType:{select:{name:true}}},orderBy:{number:'asc'}});
+  checks.roomMix=actualRooms.length===roomInventory.length&&actualRooms.every((room,index)=>room.number===roomInventory[index].number&&room.roomType.name===roomInventory[index].type);
   checks.singleHall=(await prisma.hall.count({where:{propertyId:property.id,active:true}}))===1;
   checks.noIndoorTables=(await prisma.diningTable.count({where:{outletId:id('outlet_bar')}}))===0;
   checks.posAccountsNotActors=(await prisma.order.count({where:{staffId:{in:['pos_rcp','pos_ibr','pos_lng'].map(k=>id(`user_${k}`))}}}))===0 && (await prisma.payment.count({where:{staffId:{in:['pos_rcp','pos_ibr','pos_lng'].map(k=>id(`user_${k}`))}}}))===0;
+  const station=await prisma.user.findUnique({where:{staffId:'KIT-01'},include:{outlets:true,shifts:true}});
+  checks.kitchenStationBoundary=!!station&&station.active&&station.role==='STAFF'&&station.permissions.length===1&&station.permissions[0]==='kitchen.station'&&!station.transactionPinHash&&station.shifts.length===0&&station.outlets.some(row=>row.outletId===id('outlet_restaurant'));
+  const individualIds=['reception','indoor','lounge','kitchen','laundry','hallstaff'].map(key=>id(`user_${key}`));
+  const individuals=await prisma.user.findMany({where:{id:{in:individualIds}},select:{staffId:true,transactionPinHash:true,transactionPinVersion:true}});
+  checks.nameBasedStaffIds=individuals.length===individualIds.length&&individuals.every(user=>!!user.staffId&&/^[A-Z]{2,5}$/.test(user.staffId));
+  checks.individualTransactionPins=individuals.length===individualIds.length&&individuals.every(user=>!!user.transactionPinHash&&user.transactionPinVersion>=1);
+  checks.kitchenStationNotActor=(await prisma.productionEvent.count({where:{propertyId:property.id,employeeId:id('user_kitchen_station')}}))===0&&(await prisma.order.count({where:{staffId:id('user_kitchen_station')}}))===0;
   checks.productionAttribution=(await prisma.productionEvent.count({where:{propertyId:property.id,employeeId:id('user_kitchen')}}))>0;
   checks.shortagePreserved=(await prisma.cashHandoverReceipt.findUnique({where:{id:id('handover_receipt_short')}}))?.expectedDifferenceMinor===-50000n;
   checks.pendingHandover=(await prisma.cashHandover.findUnique({where:{id:id('handover_pending')}}))?.status==='ASSIGNED';
@@ -184,7 +213,8 @@ async function verify() {
   const managerProjection=await prisma.order.findMany({where:{outlet:{propertyId:property.id}},select:{id:true,reference:true,status:true,serviceType:true,serviceLocation:true,intendedPaymentPoint:true,createdAt:true,staff:{select:{id:true,name:true}},currentServiceEmployee:{select:{id:true,name:true}},items:{select:{id:true,quantity:true,destination:true,product:{select:{name:true}}}},productionTickets:{select:{reference:true,department:true,status:true,version:true}},tasks:{select:{id:true,type:true,status:true,priority:true,dueAt:true}}}});
   checks.managerProjectionBoundary=!/totalMinor|priceMinor|amountMinor|subtotalMinor|costMinor/.test(JSON.stringify(managerProjection));
   const manifest=JSON.parse(await (await import('node:fs/promises')).readFile(manifestPath,'utf8'));
-  const agg=await prisma.order.aggregate({where:{outlet:{propertyId:property.id},status:{notIn:['CANCELLED','VOIDED']}},_sum:{totalMinor:true}}); const paid=await prisma.payment.aggregate({where:{outlet:{propertyId:property.id},status:'SETTLED'},_sum:{amountMinor:true}});
+  const scenarioReferences=manifest.scenarioReferences.orders as string[];
+  const agg=await prisma.order.aggregate({where:{outlet:{propertyId:property.id},reference:{in:scenarioReferences},status:{notIn:['CANCELLED','VOIDED']}},_sum:{totalMinor:true}}); const paid=await prisma.payment.aggregate({where:{outlet:{propertyId:property.id},order:{is:{reference:{in:scenarioReferences}}},status:'SETTLED'},_sum:{amountMinor:true}});
   checks.ownerSalesMatch=BigInt(manifest.weekly.recordedSalesMinor)===agg._sum.totalMinor;
   checks.ownerCollectionsMatch=BigInt(manifest.weekly.paymentsCollectedMinor)===paid._sum.amountMinor;
   const failed=Object.entries(checks).filter(([,ok])=>!ok).map(([name])=>name); console.log(JSON.stringify({runId,database:target.db,checks,passed:failed.length===0,failed},null,2)); if(failed.length) process.exitCode=1;

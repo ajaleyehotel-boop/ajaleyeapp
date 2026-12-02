@@ -211,6 +211,7 @@ enum ServiceAssignmentStatus {
 enum DiscrepancyRule {
   LEGACY_VARIANCE
   PRODUCTION_QUANTITY_MISMATCH
+  ISSUED_QUANTITY_MISMATCH
   KITCHEN_ONLY_PRODUCTION
   READY_WITHOUT_PRODUCTION
   SERVED_WITHOUT_PRODUCTION
@@ -323,6 +324,7 @@ enum ProductionEventType {
   EXTRA
   REMAKE
   WASTE
+  ISSUED
   READY
   COLLECTED
   KITCHEN_ONLY
@@ -578,6 +580,7 @@ model User {
   serviceOrdersResponsible       Order[]                  @relation("OrderCurrentServiceEmployee")
   laundryEvents                  LaundryEvent[]
   productionEvents               ProductionEvent[]        @relation("ProductionEmployee")
+  stationProductionEvents        ProductionEvent[]        @relation("ProductionStationAccount")
   targetedOperationalEvents      OperationalEvent[]       @relation("OperationalEventTargetEmployee")
   roomServiceEvents              RoomServiceEvent[]
   hallBookingEvents              HallBookingEvent[]
@@ -1173,39 +1176,43 @@ model ProductionTicket {
 }
 
 model ProductionEvent {
-  id             String               @id @default(cuid())
-  propertyId     String
-  ticketId       String
-  orderId        String?
-  orderItemId    String?
-  productId      String?
-  department     ProductionDepartment
-  type           ProductionEventType
-  quantity       Decimal?             @db.Decimal(14, 3)
-  employeeId     String
-  shiftId        String
-  reason         String?
-  correctionOfId String?
-  idempotencyKey String
-  payloadHash    String
-  reviewStatus   String               @default("NOT_REQUIRED")
-  occurredAt     DateTime             @default(now())
-  version        Int                  @default(0)
-  property       Property             @relation(fields: [propertyId], references: [id], onDelete: Cascade)
-  ticket         ProductionTicket     @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  order          Order?               @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  orderItem      OrderItem?           @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
-  product        Product?             @relation(fields: [productId], references: [id], onDelete: Restrict)
-  employee       User                 @relation("ProductionEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
-  shift          Shift                @relation(fields: [shiftId], references: [id], onDelete: Restrict)
-  correctionOf   ProductionEvent?     @relation("ProductionCorrections", fields: [correctionOfId], references: [id], onDelete: Restrict)
-  corrections    ProductionEvent[]    @relation("ProductionCorrections")
-  varianceCases  VarianceCase[]
+  id               String               @id @default(cuid())
+  propertyId       String
+  ticketId         String
+  orderId          String?
+  orderItemId      String?
+  productId        String?
+  department       ProductionDepartment
+  type             ProductionEventType
+  quantity         Decimal?             @db.Decimal(14, 3)
+  employeeId       String
+  shiftId          String?
+  stationAccountId String?
+  deviceId         String?
+  reason           String?
+  correctionOfId   String?
+  idempotencyKey   String
+  payloadHash      String
+  reviewStatus     String               @default("NOT_REQUIRED")
+  occurredAt       DateTime             @default(now())
+  version          Int                  @default(0)
+  property         Property             @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  ticket           ProductionTicket     @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  order            Order?               @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderItem        OrderItem?           @relation(fields: [orderItemId], references: [id], onDelete: Cascade)
+  product          Product?             @relation(fields: [productId], references: [id], onDelete: Restrict)
+  employee         User                 @relation("ProductionEmployee", fields: [employeeId], references: [id], onDelete: Restrict)
+  shift            Shift?               @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  stationAccount   User?                @relation("ProductionStationAccount", fields: [stationAccountId], references: [id], onDelete: Restrict)
+  correctionOf     ProductionEvent?     @relation("ProductionCorrections", fields: [correctionOfId], references: [id], onDelete: Restrict)
+  corrections      ProductionEvent[]    @relation("ProductionCorrections")
+  varianceCases    VarianceCase[]
 
   @@unique([employeeId, idempotencyKey])
   @@index([ticketId, occurredAt])
   @@index([orderItemId, occurredAt])
   @@index([propertyId, department, occurredAt])
+  @@index([stationAccountId, occurredAt])
 }
 
 model VarianceCase {

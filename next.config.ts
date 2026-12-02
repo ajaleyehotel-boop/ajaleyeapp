@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: { agentUpgrade: "security" },
   async redirects() {
     return [
       { source: "/owner/dashboard", has: [{ type: "query", key: "module", value: "audit" }], destination: "/owner/audit", permanent: false },

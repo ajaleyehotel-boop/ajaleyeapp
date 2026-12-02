@@ -42,8 +42,15 @@ export function taskDepartmentEligible(department:string|null,duty:string){
  return false;
 }
 
-export function assertStaffTaskAccess(task:{propertyId:string;serviceArea:string;assignedDepartment:string|null;assignedToId:string|null;status:string},actor:{id:string;propertyId:string;outletId:string;duty:string}){
- if(task.propertyId!==actor.propertyId||task.serviceArea!==actor.outletId||["CANCELLED"].includes(task.status)||!taskDepartmentEligible(task.assignedDepartment,actor.duty)||task.assignedToId&&task.assignedToId!==actor.id)throw Error("FORBIDDEN");
+export function taskDepartmentAuthorized(department:string|null,permissions:string[]){
+ const has=(permission:string)=>permissions.includes("*")||permissions.includes(permission);
+ if(!department)return has("task.execute");
+ const required=({KITCHEN:"kitchen.record_production",INDOOR_BAR:"order.create",LOUNGE:"order.create",LAUNDRY:"laundry.manage",HALL:"hall.manage",RECEPTION:"reservation.manage",GUEST_FOLLOW_UP:"reservation.manage"} as Record<string,string>)[department.toUpperCase()];
+ return !!required&&has("task.execute")&&has(required);
+}
+
+export function assertStaffTaskAccess(task:{propertyId:string;serviceArea:string;assignedDepartment:string|null;assignedToId:string|null;status:string},actor:{id:string;propertyId:string;outletIds:string[];permissions:string[]}){
+ if(task.propertyId!==actor.propertyId||!actor.outletIds.includes(task.serviceArea)||["CANCELLED"].includes(task.status)||!taskDepartmentAuthorized(task.assignedDepartment,actor.permissions)||task.assignedToId&&task.assignedToId!==actor.id)throw Error("FORBIDDEN");
 }
 
 export function safeTaskProjection<T extends {id:string;type:string;status:string;title:string;serviceArea:string;assignedDepartment:string|null;priority:string;dueAt:Date|null;version:number;createdAt:Date;updatedAt:Date;assignedTo?:{id:string;name:string;staffId:string|null}|null;createdBy?:{id:string;name:string}|null;events?:Array<{id:string;action:string;note:string|null;createdAt:Date;actor:{name:string}}>;}>(task:T){

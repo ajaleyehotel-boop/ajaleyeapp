@@ -17,7 +17,7 @@ export async function getManagerAuditData(userId:string):Promise<ManagerAuditDat
   const restrictedModules=[{module:{contains:"Authentication",mode:"insensitive" as const}},{module:{contains:"Finance",mode:"insensitive" as const}},{module:{contains:"Accounting",mode:"insensitive" as const}},{action:{contains:"REFUND",mode:"insensitive" as const}}];
   const[logs,activeStaff,totalToday]=await Promise.all([
    prisma.auditLog.findMany({where:{propertyId:user.propertyId,NOT:restrictedModules},select:{id:true,createdAt:true,module:true,action:true,status:true,entityId:true,entityType:true,before:true,after:true,user:{select:{name:true,staffId:true,role:true}}},orderBy:{createdAt:"desc"},take:500}),
-   prisma.shift.count({where:{outlet:{propertyId:user.propertyId},endedAt:null}}),
+   prisma.user.count({where:{propertyId:user.propertyId,active:true,role:{in:["STAFF","MANAGER"]},NOT:{permissions:{hasSome:["pos.login","kitchen.station"]}}}}),
    prisma.auditLog.count({where:{propertyId:user.propertyId,createdAt:{gte:today.start,lt:today.end},NOT:restrictedModules}}),
   ]);
   const events=logs.map((event,index)=>({

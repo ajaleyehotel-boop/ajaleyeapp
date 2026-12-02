@@ -30,15 +30,23 @@ export async function managerEventPage(account:AuthorizedAccount,cursor:string|n
 
 export async function staffEventPage(context:StaffContext,cursor:string|null){
   const broadcast={targetEmployeeId:null,targetOutletId:null,targetDepartment:null};
-  if(!context.shift){
-    if(context.user.permissions.includes("pos.login")){
-      const outletIds=(await prisma.userOutlet.findMany({where:{userId:context.user.id},select:{outletId:true}})).map(row=>row.outletId);
-      return page({propertyId:context.user.propertyId,audience:"STAFF",OR:[broadcast,{targetEmployeeId:context.user.id},...(outletIds.length?[{targetEmployeeId:null,targetOutletId:{in:outletIds}}]:[])]},cursor);
-    }
-    return page({propertyId:context.user.propertyId,audience:"STAFF",OR:[broadcast,{targetEmployeeId:context.user.id}]},cursor);
-  }
-  const departments=[context.shift.duty,context.shift.outlet.type].filter(Boolean);
-  return page({propertyId:context.user.propertyId,audience:"STAFF",OR:[broadcast,{targetEmployeeId:context.user.id},{targetEmployeeId:null,targetOutletId:context.shift.outlet.id},{targetEmployeeId:null,targetDepartment:{in:departments}}]},cursor);
+  const assignments=await prisma.userOutlet.findMany({where:{userId:context.user.id},select:{outletId:true,outlet:{select:{type:true}}}});
+  const outletIds=assignments.map(row=>row.outletId);
+  const departments=[...new Set([
+    ...assignments.map(row=>row.outlet.type),
+    ...(context.user.staffId==="IBR-01"?["INDOOR_BAR"]:context.user.staffId==="RCP-01"?["RECEPTION"]:[]),
+  ])];
+  return page({propertyId:context.user.propertyId,audience:"STAFF",OR:[
+    broadcast,
+    {targetEmployeeId:context.user.id},
+    ...(outletIds.length?[{targetEmployeeId:null,targetOutletId:{in:outletIds}}]:[]),
+    ...(departments.length?[{targetEmployeeId:null,targetDepartment:{in:departments}}]:[]),
+  ]},cursor);
+}
+
+export async function kitchenEventPage(context:{station:{id:string;propertyId:string}},cursor:string|null){
+  const broadcast={targetEmployeeId:null,targetOutletId:null,targetDepartment:null};
+  return page({propertyId:context.station.propertyId,audience:"STAFF",OR:[broadcast,{targetEmployeeId:context.station.id},{targetEmployeeId:null,targetDepartment:"KITCHEN"}]},cursor);
 }
 
 export async function ownerEventPage(account:AuthorizedAccount,cursor:string|null,financial:boolean){

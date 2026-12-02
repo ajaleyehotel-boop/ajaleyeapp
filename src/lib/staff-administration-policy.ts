@@ -11,6 +11,35 @@ export const ADMIN_DUTIES = [
 
 export type AdminDuty = typeof ADMIN_DUTIES[number]["id"];
 export function dutyTemplate(duty: string) { return ADMIN_DUTIES.find(item => item.id === duty) ?? null; }
+function nameWords(name: string) {
+  const latin = name.normalize("NFKD").replace(/\p{M}/gu, "")
+    .replace(/[Łł]/g, "L").replace(/[Ææ]/g, "AE").replace(/[Øø]/g, "O")
+    .replace(/[Œœ]/g, "OE").replace(/[ĐđÐð]/g, "D").replace(/[Þþ]/g, "TH");
+  return latin.toUpperCase().match(/[A-Z]+/g) ?? [];
+}
+export function staffIdBaseFromName(name: string) {
+  const words = nameWords(name);
+  if (!words.length) return "";
+  const first = words[0] ?? "", last = words.at(-1) ?? first;
+  if (words.length === 1) return first.slice(0, 5);
+  return `${first.slice(0, 3)}${last.slice(0, 2)}`.slice(0, 5);
+}
+export function staffIdCandidatesFromName(name: string) {
+  const words = nameWords(name), first = words[0] ?? "", last = words.at(-1) ?? first;
+  if (!first || words.join("").length < 2) return [];
+  const values: string[] = [];
+  const add = (value: string) => { const candidate = value.slice(0, 5); if (candidate.length >= 2 && !values.includes(candidate)) values.push(candidate); };
+  if (words.length === 1) add(first);
+  else {
+    for (const [firstCount, lastCount] of [[3, 2], [2, 3], [1, 4], [4, 1]] as const) add(`${first.slice(0, firstCount)}${last.slice(0, lastCount)}`);
+    add(words.map(word => word[0] ?? "").join(""));
+  }
+  add(words.join(""));
+  add(last);
+  const joined = words.join("");
+  for (let start = 1; start < joined.length - 1 && values.length < 30; start += 1) add(joined.slice(start, start + 5));
+  return values;
+}
 export function terminalForDuty(duty: AdminDuty, staffId: string) {
   if (duty === "RECEPTION_POS") return "RCP-01";
   if (duty === "INDOOR_BAR_POS") return "IBR-01";

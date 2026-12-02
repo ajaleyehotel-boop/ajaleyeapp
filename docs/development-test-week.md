@@ -2,9 +2,27 @@
 
 ## Result
 
-Run `AJAL_TEST_WEEK_20261106A` was created and verified in the dedicated loopback PostgreSQL database `ajaleye_test_week_20261106a`. The database contains only migrations and this fictional run. No configured `DATABASE_URL`, remote database, production data, or shared catalogue was read or changed.
+Run `AJAL_TEST_WEEK_FULL_QA_20261202` was created and verified in the dedicated loopback PostgreSQL database `ajaleye_test_week_full_qa_20261202`. The database contains only migrations, this fictional run, and the disposable records written by the browser E2E checks. No remote database, production data, or shared catalogue was read or changed.
 
-Business dates are 26 October through 1 November 2026 in `Africa/Lagos`. The machine-readable manifest is generated at `.tmp/development-test-weeks/AJAL_TEST_WEEK_20261106A.json`. This file is deliberately gitignored because it is a run artifact.
+Business dates are 26 October through 1 November 2026 in `Africa/Lagos`. The machine-readable manifest is generated at `.tmp/development-test-weeks/AJAL_TEST_WEEK_FULL_QA_20261202.json`. This file is deliberately gitignored because it is a run artifact.
+
+## Final pre-deployment QA — 2 December 2026
+
+The final run used an isolated production build at `http://127.0.0.1:3001`; the developer's existing port `3000` process was not changed. All credentials and PINs stayed in the gitignored local-access artifact and were redacted from generated reports.
+
+- Demo integrity: all 15 checks passed, including the exact room catalogue `101`–`119`, Staff IDs of two to five letters, Kitchen Station isolation, per-employee transaction PINs, manager financial-field restrictions, and baseline owner totals.
+- Browser smoke: 71 authenticated route/viewport visits passed with zero console/page/HTTP errors, zero bad redirects and zero horizontal-overflow failures. Coverage included owner, manager, POS, Kitchen, login boundaries, retired shift redirects, and widths `390`, `768`, `1280`, and `1536`.
+- Room catalogue: the rendered staff Rooms workspace was asserted to contain exactly Standard `101`–`108`, Executive `109`–`118`, and Suite `119`.
+- Transaction E2E: all 17 checks passed for POS login, fresh employee verification, food order creation, immutable server attribution, Kitchen receipt/preparation/issue/collection, reconciliation evidence, and manager oversight.
+- Staff PIN reset E2E: all 8 checks passed for link loading, token removal from the address bar, atomic PIN update, lock clearing, consumed-token replay rejection, expired-token rejection, Kitchen Station login, and successful verification with the new four-digit PIN.
+- Unit/route suite: 56 files and 310 tests passed; 5 guarded PostgreSQL files and 21 tests were intentionally skipped in that command.
+- Guarded PostgreSQL suite: all 5 files and all 21 tests passed against a separate fresh disposable database after all 32 migrations applied successfully.
+- TypeScript, production build (99 generated pages), and ESLint completed with zero errors. ESLint still reports 67 non-blocking legacy warnings.
+- Security update completed: the upgrade tool selected Next.js `16.5.0`; matching ESLint configuration and the lockfile were updated. The updated isolated checkout passed the full 310-test suite, production build (99 pages), and all 71 browser checks with zero errors. The build command now explicitly regenerates Prisma before compiling.
+
+The E2E runs intentionally added two food orders (one diagnostic attempt and one completed proof), Kitchen evidence, reset-token evidence and detected variances. The final disposable database therefore contains 13 users, 19 rooms, 10 orders, 7 payments, 40 production events, 5 tasks, 3 laundry orders, 3 historical handovers, 5 variance cases and 337 operational events.
+
+Live Gmail delivery was not exercised because `SMTP_USER`, `SMTP_APP_PASSWORD`, `APP_BASE_URL` and `EMAIL_DELIVERY_ENABLED=true` are not configured locally. The complete reset-token and new-PIN flow was exercised without sending an email; unit tests separately cover the mail configuration boundary. A live inbox test remains required after those Vercel variables are supplied.
 
 ## Safety and repeatable commands
 
@@ -14,6 +32,9 @@ The scenario script ignores `DATABASE_URL`. It requires `AJAL_TEST_WEEK_DATABASE
 $env:AJAL_TEST_WEEK_EXECUTION='I_UNDERSTAND_THIS_IS_DISPOSABLE'
 $env:AJAL_TEST_WEEK_DATABASE_URL='postgresql://<local-test-user>@127.0.0.1:55440/ajaleye_test_week_demo'
 $env:AJAL_TEST_WEEK_PASSWORD='<local 14+ character secret>'
+$env:AJAL_TEST_WEEK_STATION_PASSWORD='<different local 14+ character Kitchen Station secret>'
+$env:AJAL_TEST_WEEK_STAFF_PIN='<non-committed four digits>'
+$env:AUTH_SECRET='<local 32+ character secret used by the application and demo PIN hashing>'
 ```
 
 Create the isolated database and apply migrations:
@@ -50,9 +71,9 @@ The drop helper derives the database name from the run ID, requires its `ajaleye
 
 ## Configuration and identities
 
-The property has exactly 8 Standard, 10 Executive and 1 Suite room, using explicitly fictional `TST-*` numbers; one hall; Reception (`RCP-01`), Indoor Bar (`IBR-01`) and Lounge (`LNG-01`) payment identities; no Indoor Bar tables; and two Lounge tables. Five products have explicit `FOOD` or `DRINK` production classes and immutable order-item destinations. Food routes to Kitchen, while bar and lounge drinks route to their respective teams.
+The property has exactly 8 Standard rooms (`101`–`108`), 10 Executive rooms (`109`–`118`) and 1 Suite (`119`); one hall; Reception (`RCP-01`), Indoor Bar (`IBR-01`) and Lounge (`LNG-01`) payment identities; no Indoor Bar tables; and two Lounge tables. Five focused demo products have explicit `FOOD` or `DRINK` production classes and immutable order-item destinations. Food routes to Kitchen, while bar and lounge drinks route to their respective teams.
 
-The run creates an owner, two managers, Reception, Indoor Bar, Lounge, Kitchen, Laundry and Hall staff, plus three POS-centre identities. The centre identities have only `pos.login` and use `RCP-01`, `IBR-01` and `LNG-01`; they establish the workstation context but are not order, production, payment, clarification or handover-response actors. Kitchen uses the individually authenticated `KIT-STAFF-001` cook with an active Kitchen shift and only `kitchen.record_production`; it receives no payment authority.
+The run creates an owner, two managers, six individual operational employees, three POS-centre identities, and a separate Kitchen Station. Individual Staff IDs are derived from the fictional names, contain letters only, and are no longer than five characters. The POS identities have only `pos.login` and use `RCP-01`, `IBR-01` and `LNG-01`. `KIT-01` has only `kitchen.station`, is assigned to the Restaurant, has no shift and no POS authority, and cannot become the responsible employee. The individual Kitchen employee uses `FICCO`, a four-digit transaction PIN and only the scoped Kitchen permissions required by the demo.
 
 For a created run, account emails and its generated/local password are written only to the gitignored, mode-restricted file:
 
@@ -60,7 +81,7 @@ For a created run, account emails and its generated/local password are written o
 .tmp/development-test-weeks/<run-id>-local-access.txt
 ```
 
-Do not commit or paste that file. Start the application with the disposable database URL. Use a listed centre ID on the staff login, or the listed fictional email on the owner/manager login. Owner is oversight-only; order execution uses individually verified staff. POS-centre identities never become responsible employees.
+Do not commit or paste that file. It contains the common fictional account password, the distinct Kitchen Station password, the four-digit staff PIN, all shared station IDs, all individual Staff IDs, and the fictional owner/manager emails. Start the application with the disposable database URL and the same `AUTH_SECRET` (or `STAFF_PIN_PEPPER`) used during creation. Use a listed POS ID on the staff login, `KIT-01` on `/kitchen/login`, or a listed fictional email on the owner/manager login. Owner is oversight-only; every protected operational write uses an individual Staff ID and four-digit PIN. Shared stations never become responsible employees.
 
 ## Created scenario
 
@@ -96,42 +117,36 @@ Actual database totals matched all three weekly manifest totals. The pending tra
 
 ## Verification actually run
 
-The complete 26-migration history applied to a fresh PostgreSQL 16.15 database. The first real scenario run exposed that `Order.hallBookingId` and `OperationalEvent.outletId` existed in Prisma but were absent from migration history. Corrective migration `20261106210000_test_week_schema_drift` adds only those columns, indexes and foreign keys; no rows are inferred or backfilled.
+The complete migration history applied to a fresh PostgreSQL 16.15 database. The first real scenario run exposed that `Order.hallBookingId` and `OperationalEvent.outletId` existed in Prisma but were absent from migration history. Corrective migration `20261106210000_test_week_schema_drift` adds only those columns, indexes and foreign keys; no rows are inferred or backfilled.
 
-Database verification passed all 11 checks:
+Database verification now includes 15 checks:
 
 - exact room mix, one hall and no Indoor Bar tables;
 - no shared POS identity used as a responsible order or payment actor;
+- `KIT-01` is active, Restaurant-scoped, production-only, shiftless, PIN-less and never used as the responsible employee;
+- all six individual Staff IDs contain only two to five letters and all six accounts have a current transaction-PIN hash;
 - durable production employee attribution;
 - shortage retained after receipt and one pending handover assignment;
 - bank transfer remains unverified;
 - explicit manager operational projection contains no amount/price/cost fields;
 - independent weekly owner sales and settled-collection totals match database aggregates.
 
-Final counts are 12 users, 19 rooms, 8 orders, 7 payments, 33 production events, 5 operational tasks, 3 laundry orders, 3 handovers, 2 variance cases and 286 outbox events. Cleanup dry-run found exactly one fictional property in the dedicated database and proposed database disposal only.
+The baseline dataset contains 13 users: owner, two managers, six individual employees, three POS identities and `KIT-01`. The E2E runs add disposable order, production, reset-token and variance evidence; use `test-week:summary` for the exact post-test counts. Cleanup dry-run must find exactly one fictional property and propose database disposal only.
 
 Repository checks after the final run:
 
 - Prisma schema validation: passed against the disposable URL.
 - TypeScript `--noEmit`: passed.
-- Targeted ESLint for the dataset script: passed with no warnings or errors.
-- Full Vitest suite: 37 files passed, 5 guarded database files skipped; 184 tests passed, 18 skipped. The guarded suites were not misreported as run by this command.
-- Next.js 16.4.1 production build: passed (exit code 0).
+- Targeted ESLint for the dataset and E2E scripts: passed with no errors.
+- Full Vitest suite: 56 files and 310 tests passed; 5 guarded database files and 21 tests were skipped in that command and then run separately.
+- Guarded PostgreSQL suites: 5 files and 21 tests passed against a fresh local disposable database.
+- Next.js 16.5.0 production build: passed and generated 99 pages after the security update; the full test suite and browser smoke also passed on that version.
 
 ## Portal and live-update status
 
-The database-backed projections and existing authorization tests establish the data connections and financial boundary, but no browser automation was completed in this run. Therefore no screenshots are claimed and individual rendered portal journeys remain a manual smoke check using the local access file.
+Browser automation completed against the isolated production build. It covered all owner, manager, POS and Kitchen routes, portal boundaries, retired shift-route redirects, responsive widths, the exact room catalogue, a complete staff-attributed food/Kitchen transaction, and a complete one-time PIN-reset flow. The reports are gitignored local artifacts under `.tmp/development-test-weeks/`.
 
-Historical creation generated durable outbox events, but it does not measure live delivery. The application uses authorized incremental polling every five seconds with a 60-second recovery refresh. A separate fresh authenticated staff-order → production → manager-task → staff-response → payment browser journey was not run, so observed refresh delay is **not measured** and no push delivery is claimed.
-
-Recommended manual smoke sequence:
-
-1. Start Next with `DATABASE_URL` set to this disposable database and use the local access file.
-2. As Reception/Bar/Lounge staff, create a new order using an active verified shift.
-3. In a separate authorized Kitchen/Bar/Lounge session, observe the production queue and update it.
-4. As an explicitly permitted manager, assign a follow-up; acknowledge/complete it as the assigned employee.
-5. Record a supported payment as the verified cashier and compare owner totals with the new transaction.
-6. Record timestamps at commit and at each visible refresh; expected polling delay is up to roughly five seconds plus loader latency, but the measured result must be recorded before deployment.
+The application uses authorized incremental polling every five seconds with a 60-second recovery refresh. The database outbox and access boundaries passed their guarded PostgreSQL suite, and the browser runs showed no stale-state or update-endpoint errors. The run did not record commit-to-screen timestamps in two simultaneously open sessions, so a numerical live-refresh latency is not claimed.
 
 ## Unsupported or intentionally unavailable
 
@@ -139,7 +154,7 @@ Recommended manual smoke sequence:
 - There is no item-level payment allocation, so split payments do not produce invented “quantity paid.”
 - Production does not currently create authoritative inventory consumption links. Opening and receipt movements are genuine inventory records, but sale-consumption movements were not fabricated.
 - A receiving shortage has authoritative receipt quantity and neutral notes, but no separate durable supplier-claim workflow.
-- Browser rendering, fresh-auth proof journeys and measured polling delay remain unverified.
-- The historical loader uses Prisma transactions, real foreign keys/exclusion constraints and the same database outbox triggers, but it does not mint expired historical verification proofs or call HTTP routes. It must not be treated as proof that every interactive authorization path was exercised; existing route/service tests cover those policies, and the fresh multi-session smoke sequence above remains required.
+- Live Gmail delivery remains unavailable until the four Vercel mail variables documented above are configured; the one-time token, expiry, replay rejection and new-PIN verification were tested without sending mail.
+- The historical loader uses Prisma transactions, real foreign keys/exclusion constraints and the same database outbox triggers. Interactive authorization is covered separately by the route tests and disposable browser E2E journeys; numerical cross-session polling latency is still not measured.
 
 No application screen contains hard-coded sample values, and the normal production seed/start path is unchanged.

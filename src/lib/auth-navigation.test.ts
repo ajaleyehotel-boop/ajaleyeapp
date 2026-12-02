@@ -1,6 +1,7 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 type Callback=(args:{token:Record<string,unknown>;user?:{id:string};account?:{provider:string}})=>Promise<Record<string,unknown>>;
 const m=vi.hoisted(()=>({find:vi.fn(),jwt:undefined as Callback|undefined}));
+vi.mock("server-only",()=>({}));
 vi.mock("@/lib/prisma",()=>({prisma:{user:{findUnique:m.find}}}));
 vi.mock("next-auth",()=>({default:(config:{callbacks:{jwt:Callback}})=>{m.jwt=config.callbacks.jwt;return{handlers:{},auth:vi.fn(),signIn:vi.fn(),signOut:vi.fn()}}}));
 import "../../auth";

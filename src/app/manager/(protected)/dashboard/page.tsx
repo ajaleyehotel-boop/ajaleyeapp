@@ -26,7 +26,7 @@ export default async function ManagerDashboard(){
     {!d.connected&&<div className="data-state">Operational data is currently unavailable.</div>}
     <section className="ops-kpi-grid">
       <Kpi Icon={BedDouble} label="Occupancy" value={`${occupancy}%`} detail={`${d.occupiedRooms} of ${d.totalRooms} rooms`} progress={occupancy}/>
-      <Kpi Icon={Users} label="Staff" value={d.activeStaff}/>
+      <Kpi Icon={Users} label="Active Staff Accounts" value={d.activeStaff}/>
       <Kpi Icon={ClipboardCheck} label="Active Orders" value={d.openOrders}/>
       <Kpi Icon={ChefHat} label="Kitchen" value={d.pendingKitchen}/>
       <Kpi Icon={Utensils} label="Ready for Service" value={d.readyOrders}/>

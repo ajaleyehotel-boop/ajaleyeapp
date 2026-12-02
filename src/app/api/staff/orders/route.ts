@@ -17,25 +17,52 @@ export async function POST(request:Request){
   if(!actor?.active||actor.propertyId!==c.user.propertyId||actor.transactionPinVersion!==payload.pinVersion||actor.permissions.includes("pos.login")||!actor.permissions.some(p=>["*","order.create"].includes(p))||!actor.outlets.length)throw Error("VERIFY");
   const prior=await prisma.order.findUnique({where:{idempotencyKey:data.idempotencyKey}});
   if(prior){if(prior.staffId!==actor.id||prior.originDevice!==data.deviceId)throw Error("VERIFY");return NextResponse.json({id:prior.id,reference:prior.reference})}
-  const result=await prisma.$transaction(async tx=>{
+   const result=await prisma.$transaction(async tx=>{
    if(await tx.auditLog.findFirst({where:{userId:actor.id,action:"CREATE_ORDER",after:{path:["verificationId"],equals:payload.jti}}}))throw Error("VERIFY");
    const items=new Map(data.items.map(i=>[i.productId,i]));if(items.size!==data.items.length)throw Error("ITEMS");
    const products=await tx.product.findMany({where:{propertyId:c.user.propertyId,active:true,id:{in:[...items.keys()]}},select:{id:true,priceMinor:true,productionClass:true}});if(products.length!==items.size)throw Error("ITEMS");
+    const assignedOutletIds=actor.outlets.map(assignment=>assignment.outletId);
+    const assignedOutlets=new Set(assignedOutletIds);
    const type=data.serviceLocation==="INDOOR_BAR"?"BAR":data.serviceLocation==="LOUNGE"?"LOUNGE":data.serviceLocation==="ROOM"||data.serviceLocation==="HALL"?"HOTEL":c.user.staffId==="IBR-01"?"BAR":c.user.staffId==="LNG-01"?"LOUNGE":"HOTEL";
-   const outlet=await tx.outlet.findFirst({where:{propertyId:c.user.propertyId,type}});if(!outlet)throw Error("LOCATION");
-   if(data.tableId&&data.serviceLocation!=="LOUNGE")throw Error("LOCATION");
-   if(data.tableId&&!await tx.diningTable.findFirst({where:{id:data.tableId,outletId:outlet.id,status:{not:"OUT_OF_SERVICE"}}}))throw Error("LOCATION");
-   if(data.serviceLocation==="LOUNGE"&&!data.tableId)throw Error("LOCATION");
-   const reservation=data.reservationId?await tx.reservation.findFirst({where:{id:data.reservationId,status:"CHECKED_IN",room:{outlet:{propertyId:c.user.propertyId}}}}):null;
-   if(data.serviceLocation==="ROOM"&&!reservation)throw Error("LOCATION");
-   if(data.serviceLocation==="HALL"&&!await tx.hallBooking.findFirst({where:{id:data.hallId,propertyId:c.user.propertyId,status:"CONFIRMED"}}))throw Error("LOCATION");
+    let resourceOutletId:string|undefined;
+    let table:{id:string;outletId:string}|null=null;
+    if(data.serviceLocation==="LOUNGE"){
+     if(!data.tableId)throw Error("LOCATION");
+     table=await tx.diningTable.findFirst({
+      where:{id:data.tableId,outletId:{in:assignedOutletIds},status:{not:"OUT_OF_SERVICE"},outlet:{propertyId:c.user.propertyId,type:"LOUNGE"}},
+      select:{id:true,outletId:true},
+     });
+     if(!table||!assignedOutlets.has(table.outletId))throw Error("LOCATION");
+     resourceOutletId=table.outletId;
+    }else if(data.tableId)throw Error("LOCATION");
+    let reservation:{id:string;guestId:string;room:{outletId:string}}|null=null;
+    if(data.serviceLocation==="ROOM"){
+     if(!data.reservationId)throw Error("LOCATION");
+     reservation=await tx.reservation.findFirst({
+      where:{id:data.reservationId,status:"CHECKED_IN",room:{outletId:{in:assignedOutletIds},outlet:{propertyId:c.user.propertyId,type:"HOTEL"}}},
+      select:{id:true,guestId:true,room:{select:{outletId:true}}},
+     });
+     if(!reservation||!assignedOutlets.has(reservation.room.outletId))throw Error("LOCATION");
+     resourceOutletId=reservation.room.outletId;
+    }else if(data.reservationId)throw Error("LOCATION");
+    let hallBooking:{id:string}|null=null;
+    if(data.serviceLocation==="HALL"){
+     if(!data.hallId)throw Error("LOCATION");
+     hallBooking=await tx.hallBooking.findFirst({where:{id:data.hallId,propertyId:c.user.propertyId,status:"CONFIRMED"},select:{id:true}});
+     if(!hallBooking)throw Error("LOCATION");
+    }else if(data.hallId)throw Error("LOCATION");
+    const outlet=await tx.outlet.findFirst({
+     where:{id:resourceOutletId??{in:assignedOutletIds},propertyId:c.user.propertyId,type,users:{some:{userId:actor.id}}},
+     select:{id:true},
+    });
+    if(!outlet||!assignedOutlets.has(outlet.id))throw Error("LOCATION");
    const expectedPoint=defaultPaymentPoint(data.serviceLocation);
    if(data.intendedPaymentPoint!==expectedPoint&&!actor.permissions.includes("*")&&!actor.permissions.includes("order.route_payment"))throw Error("ROUTING");
    const subtotal=products.reduce((s,p)=>s+Number(p.priceMinor)*items.get(p.id)!.quantity,0);
    const lines=products.map(p=>{const line=items.get(p.id)!;const destination=destinationForProduct({productionClass:p.productionClass,serviceLocation:data.serviceLocation,requestedDestination:line.destination});return{productId:p.id,quantity:line.quantity,unitPriceMinor:p.priceMinor,totalMinor:Number(p.priceMinor)*line.quantity,destination}});const departments=[...new Set(lines.map(i=>i.destination))];
-   const order=await tx.order.create({data:{reference:`ORD-${new Date().getFullYear()}-${randomUUID().slice(0,6).toUpperCase()}`,idempotencyKey:data.idempotencyKey,outletId:outlet.id,staffId:actor.id,shiftId:null,tableId:data.tableId||null,reservationId:reservation?.id,guestId:reservation?.guestId,createdAt:new Date(data.occurredAt),serviceLocation:data.serviceLocation,originDevice:data.deviceId,serviceType:data.serviceLocation==="ROOM"?"ROOM_SERVICE":data.serviceLocation==="HALL"?"EVENT":data.serviceLocation==="WALK_IN"?"WALK_IN":"DINE_IN",status:lines.some(i=>i.destination==="KITCHEN")?"SENT_TO_KITCHEN":"OPEN",intendedPaymentPoint:data.intendedPaymentPoint,specialRequests:data.specialRequests,subtotalMinor:subtotal,totalMinor:subtotal,items:{create:lines},productionTickets:{create:departments.map(department=>({reference:`PRD-${randomUUID().slice(0,8).toUpperCase()}`,propertyId:c.user.propertyId,department}))}},select:{id:true,reference:true}});
+    const order=await tx.order.create({data:{reference:`ORD-${new Date().getFullYear()}-${randomUUID().slice(0,6).toUpperCase()}`,idempotencyKey:data.idempotencyKey,outletId:outlet.id,staffId:actor.id,shiftId:null,tableId:table?.id??null,reservationId:reservation?.id,guestId:reservation?.guestId,hallBookingId:hallBooking?.id,createdAt:new Date(data.occurredAt),serviceLocation:data.serviceLocation,originDevice:data.deviceId,serviceType:data.serviceLocation==="ROOM"?"ROOM_SERVICE":data.serviceLocation==="HALL"?"EVENT":data.serviceLocation==="WALK_IN"?"WALK_IN":"DINE_IN",status:lines.some(i=>i.destination==="KITCHEN")?"SENT_TO_KITCHEN":"OPEN",intendedPaymentPoint:data.intendedPaymentPoint,specialRequests:data.specialRequests,subtotalMinor:subtotal,totalMinor:subtotal,items:{create:lines},productionTickets:{create:departments.map(department=>({reference:`PRD-${randomUUID().slice(0,8).toUpperCase()}`,propertyId:c.user.propertyId,department}))}},select:{id:true,reference:true}});
    await tx.auditLog.create({data:{propertyId:c.user.propertyId,userId:actor.id,module:"Staff Orders",action:"CREATE_ORDER",status:"Success",entityType:"Order",entityId:order.id,description:`${order.reference} created at ${data.serviceLocation} by ${actor.name}`,after:{posAccountId:c.user.id,posTerminal:c.user.staffId,verificationId:payload.jti!,deviceId:data.deviceId,shiftId:null,serviceLocation:data.serviceLocation,hallId:data.hallId??null}}});
-   if(data.tableId)await tx.diningTable.update({where:{id:data.tableId},data:{status:"OCCUPIED"}});
+    if(table)await tx.diningTable.update({where:{id:table.id},data:{status:"OCCUPIED"}});
    return order;
   },{isolationLevel:"Serializable"});return NextResponse.json(result,{status:201});
  }catch(error){const message=error instanceof Error?error.message:"";return NextResponse.json({error:message==="VERIFY"||message.includes("exp")?"Enter your staff ID and PIN again before submitting.":message.includes("PRODUCTION_CLASS")||message.includes("DRINK_DESTINATION")?"One or more items require an explicit production configuration.":message==="ROUTING"?"This production or payment route is not authorized.":message==="LOCATION"?"Choose a valid table, occupied room or confirmed event.":"Order could not be saved. Your local copy is retained."},{status:400})}

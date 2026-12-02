@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, Info, LockKeyhole, ShieldCheck, Smartphone, UserRound } from "lucide-react";
 import { staffLogin } from "@/app/actions/auth";
 import { StaffBrand } from "@/components/StaffSidebar";
@@ -29,6 +30,7 @@ export function StaffLoginForm() {
     </form>
 
     <button type="button" className="staff-forgot" title="Password resets are managed by an authorised manager">Forgot password?</button>
+    <Link className="staff-forgot" href="/kitchen/login">Open the separate Kitchen Station →</Link>
     <div className="staff-secure-divider"><span/><ShieldCheck/><span/></div>
     <div className="staff-login-notes">
       <article><span><LockKeyhole/></span><div><b>Managed POS Account</b><p>POS accounts are set up by management, not individual servers.<br/>All staff actions are attributed and logged.</p></div></article>

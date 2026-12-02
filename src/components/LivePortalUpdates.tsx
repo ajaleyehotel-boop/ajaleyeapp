@@ -2,7 +2,7 @@
 import {usePathname,useRouter} from "next/navigation";
 import {useEffect,useRef,useState} from "react";
 
-type Scope="staff"|"manager"|"owner-operational"|"owner-financial";
+type Scope="staff"|"kitchen"|"manager"|"owner-operational"|"owner-financial";
 type PollResult={cursor:string;events:{id:string;cursor:string}[];resetRequired:boolean;hasMore:boolean;pollAfterMs:number};
 type ConnectionState="checking"|"current"|"reconnecting"|"offline"|"paused";
 const POLL_MS=5000,RECOVERY_MS=60000,MAX_BACKOFF_MS=30000;
@@ -10,7 +10,7 @@ const POLL_MS=5000,RECOVERY_MS=60000,MAX_BACKOFF_MS=30000;
 export function LivePortalUpdates({scope}:{scope:Scope}){
  const router=useRouter(),pathname=usePathname(),[state,setState]=useState<ConnectionState>("checking"),abort=useRef<AbortController|null>(null);
  useEffect(()=>{let stopped=false,timer:ReturnType<typeof setTimeout>|null=null,cursor:string|null=null,failures=0,lastRecovery=Date.now();
-  if(scope==="staff"&&pathname==="/staff/login")return;
+  if(scope==="staff"&&pathname==="/staff/login"||scope==="kitchen"&&pathname==="/kitchen/login")return;
   const schedule=(ms:number)=>{if(!stopped)timer=setTimeout(()=>void poll(),ms)};
   const poll=async()=>{
    if(stopped)return;
@@ -31,6 +31,6 @@ export function LivePortalUpdates({scope}:{scope:Scope}){
   window.addEventListener("online",wake);window.addEventListener("offline",wake);document.addEventListener("visibilitychange",wake);void poll();
   return()=>{stopped=true;if(timer)clearTimeout(timer);abort.current?.abort();window.removeEventListener("online",wake);window.removeEventListener("offline",wake);document.removeEventListener("visibilitychange",wake)};
  },[pathname,router,scope]);
- const label=state==="current"?"Updates current":state==="offline"?"Offline — records saved":state==="paused"?"Updates paused — retrying":state==="checking"?"Checking updates…":"Reconnecting updates…";
+ const label=state==="current"?"Updates current":state==="offline"?scope==="kitchen"?"Offline — Kitchen saves unavailable":"Offline — saved records retained":state==="paused"?"Updates paused — retrying":state==="checking"?"Checking updates…":"Reconnecting updates…";
  return <span className={`portal-update-state ${state}`} role="status" aria-live="polite">{label}</span>;
 }

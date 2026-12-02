@@ -1,7 +1,7 @@
-import { serviceDutyAllowed,terminalRules } from "./staff-service-rules";
-export function canCollectOwnOrder(permissions:string[],shift:{duty:string;terminalId:string;outlet:{type:string}}|null,terminalId:string|null){
+import { terminalRules } from "./staff-service-rules";
+export function canCollectOwnOrder(permissions:string[],terminalId:string|null){
  const terminal=terminalRules[terminalId as keyof typeof terminalRules];
- return !!terminal&&!!shift&&shift.terminalId===terminalId&&shift.outlet.type===terminal.type&&serviceDutyAllowed("PAYMENT",shift.duty)&&permissions.some(p=>p==="*"||p==="order.create"||p===terminal.permission);
+ return !!terminal&&permissions.some(p=>p==="*"||p==="order.create"||p===terminal.permission);
 }
 export function assertOrderCollector(orderStaffId:string,staffId:string){if(orderStaffId!==staffId)throw Error("Only the staff member who opened this order can record its payment.");}
 export function assertCashReceipt(expected:number,declared:number,received:number,note?:string){

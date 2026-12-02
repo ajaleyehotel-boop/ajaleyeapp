@@ -9,7 +9,7 @@ const sections={
  "cash-handovers":["Cash Handovers & Verification","Independently count assigned cashier handovers, verify permitted payments and escalate discrepancies without exposing business-wide totals."],
  clarifications:["Clarifications & Operational Approvals","Review staff explanations and evidence, request further information, record delegated decisions and escalate financial consequences."],
  "guest-follow-up":["Guest Issues & Debt Follow-up","Track complaints, service recovery, assigned follow-up, contact attempts, commitments and escalations."],
- "operational-reports":["Operational Reports","Review preparation time, service delays, occupancy, room turnaround, laundry completion, attendance, waste and stock discrepancies."],
+ "operational-reports":["Operational Reports","Review preparation time, service delays, occupancy, room turnaround, laundry completion, verified staff activity, waste and stock discrepancies."],
  audit:["Operational Audit Trail","Inspect operational actions, assignment changes, booking updates, approvals and blocked actions without restricted owner or financial details."],
  profile:["Manager Profile","View identity, effective permissions, assigned scope, active sessions and recent personal activity. Permissions remain read-only."],
  settings:["Manager Settings","Manage appearance, notifications, accessibility, device preferences, automatic locking and synchronization."],

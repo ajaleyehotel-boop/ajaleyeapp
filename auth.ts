@@ -4,8 +4,9 @@ import Google from "next-auth/providers/google";
 import { compare } from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { verifyAccountPasswordAttempt } from "@/lib/account-password-attempt";
 
-const credentialsSchema = z.object({ identifier: z.string().trim().min(3), password: z.string().min(8), portal: z.enum(["owner", "manager", "staff"]).default("owner") });
+const credentialsSchema = z.object({ identifier: z.string().trim().min(3), password: z.string().min(8), portal: z.enum(["owner", "manager", "staff", "kitchen"]).default("owner") });
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
@@ -23,7 +24,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const localHash = process.env.LOCAL_OWNER_PASSWORD_HASH_BASE64 ? Buffer.from(process.env.LOCAL_OWNER_PASSWORD_HASH_BASE64, "base64").toString("utf8") : process.env.LOCAL_OWNER_PASSWORD_HASH;
         if ((portal === "owner" || portal === "manager") && localEmail && localHash && identifier.toLowerCase() === localEmail && await compare(password, localHash)) return { id: "local-owner", email: localEmail, name: "Ajaleye Owner" };
         let user;
-        try { user = await prisma.user.findFirst({ where: { OR: [{ email: identifier.toLowerCase() }, { ownerId: identifier }, { staffId: identifier }], role: portal === "owner" ? "OWNER" : portal === "manager" ? { in: ["OWNER", "MANAGER"] } : { in: ["STAFF", "MANAGER"] }, active: true } }); }
+        try { user = await prisma.user.findFirst({ where: { OR: [{ email: identifier.toLowerCase() }, { ownerId: identifier }, { staffId: identifier.toUpperCase() }], role: portal === "owner" ? "OWNER" : portal === "manager" ? { in: ["OWNER", "MANAGER"] } : portal === "kitchen" ? "STAFF" : { in: ["STAFF", "MANAGER"] }, active: true } }); }
         catch {
           return null;
         }
@@ -31,11 +32,16 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           const sharedCentre = user.permissions.includes("pos.login") && ["RCP-01", "IBR-01", "LNG-01"].includes(user.staffId ?? "");
           if (!sharedCentre) return null;
         }
-        if (!user?.passwordHash || user.lockedUntil && user.lockedUntil > new Date() || !await compare(password, user.passwordHash)) {
-          if (user) { const failures = user.failedLogins + 1; await prisma.user.update({ where: { id: user.id }, data: { failedLogins: failures, lockedUntil: failures >= 5 ? new Date(Date.now() + 15 * 60_000) : null } }); await prisma.auditLog.create({ data: { propertyId: user.propertyId, userId: user.id, module: "Authentication", action: "LOGIN_FAILED", status: "Failed", description: `${portal === "owner" ? "Owner" : portal === "manager" ? "Manager" : "POS centre"} login attempt failed` } }); }
+        if (portal === "kitchen" && user) {
+          const kitchenStation = user.staffId === "KIT-01" && user.permissions.includes("kitchen.station") && !user.permissions.includes("pos.login");
+          if (!kitchenStation) return null;
+        }
+        const passwordResult = user ? await verifyAccountPasswordAttempt(user.id, password, portal === "kitchen" ? 12 : 8) : { status: "INVALID" as const };
+        if (!user || passwordResult.status !== "VALID") {
+          if (user) await prisma.auditLog.create({ data: { propertyId: user.propertyId, userId: user.id, module: "Authentication", action: "LOGIN_FAILED", status: "Failed", description: `${portal === "owner" ? "Owner" : portal === "manager" ? "Manager" : portal === "kitchen" ? "Kitchen station" : "POS centre"} login attempt failed` } });
           return null;
         }
-        await prisma.$transaction([prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() } }), prisma.auditLog.create({ data: { propertyId: user.propertyId, userId: user.id, module: "Authentication", action: "LOGIN", status: "Success", description: `${portal === "owner" ? "Owner" : portal === "manager" ? "Manager" : "Staff"} signed in` } })]);
+        await prisma.auditLog.create({ data: { propertyId: user.propertyId, userId: user.id, module: "Authentication", action: "LOGIN", status: "Success", description: `${portal === "owner" ? "Owner" : portal === "manager" ? "Manager" : portal === "kitchen" ? "Kitchen station" : "POS centre"} signed in` } });
         return { id: user.id, email: user.email, name: user.name };
       },
     }),

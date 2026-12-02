@@ -1,3 +1,2 @@
-import { ManagerCashWorkspace } from "@/components/ManagerCashWorkspace";
-import { getManagerCashHandovers } from "@/lib/manager-cash-handovers";
-export default async function ManagerCashHandoversPage(){return <ManagerCashWorkspace data={await getManagerCashHandovers()}/>}
+import { redirect } from "next/navigation";
+export default function ManagerCashHandoversPage(){redirect("/manager/operational-reports")}

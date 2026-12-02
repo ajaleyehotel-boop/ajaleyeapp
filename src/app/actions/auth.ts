@@ -25,6 +25,12 @@ export async function staffLogin(_: LoginState, formData: FormData): Promise<Log
 }
 export async function staffLogout() { await signOut({ redirectTo: "/staff/login" }); }
 
+export async function kitchenLogin(_: LoginState, formData: FormData): Promise<LoginState> {
+  try { await signIn("credentials", { identifier: formData.get("identifier"), password: formData.get("password"), portal: "kitchen", redirectTo: "/kitchen/board" }); return {}; }
+  catch (error) { if (error instanceof AuthError) return { error: "The Kitchen Station ID or password is incorrect, or this station is locked." }; throw error; }
+}
+export async function kitchenLogout() { await signOut({ redirectTo: "/kitchen/login" }); }
+
 const signupSchema = z.object({ name: z.string().trim().min(2), email: z.string().email(), password: z.string().min(12), confirmPassword: z.string() }).refine(v => v.password === v.confirmPassword, { message: "Passwords do not match", path: ["confirmPassword"] });
 export async function signup(_: LoginState, formData: FormData): Promise<LoginState> {
   const parsed = signupSchema.safeParse(Object.fromEntries(formData));

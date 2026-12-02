@@ -11,7 +11,6 @@ export const staffNavigation = [
   {id:"pos",label:"POS & Payments",href:"/staff/pos",icon:"card"},
   {id:"debtors",label:"Debtors",href:"/staff/debtors",icon:"user"},
   {id:"clarifications",label:"Clarifications",href:"/staff/clarifications",icon:"message"},
-  {id:"shift",label:"My Shift",href:"/staff/shift",icon:"clock"},
   {id:"profile",label:"Profile",href:"/staff/profile",icon:"user"},
   {id:"pin-reset",label:"Reset Staff PIN",href:"/staff/pin-reset",icon:"key"},
   {id:"settings",label:"Settings",href:"/staff/settings",icon:"shield"},
