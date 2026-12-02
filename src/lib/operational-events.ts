@@ -25,13 +25,13 @@ export async function emitOperationalEvents(tx:EventTx,events:OperationalSignal[
   await tx.operationalEvent.createMany({data:events});
 }
 
-export function operationalAudience(propertyId:string,entityType:string,entityId:string,eventType:string,recordVersion:number,options:{staffEmployeeId?:string|null;staffOutletId?:string|null;managerPermission?:string|null;ownerFinancial?:boolean}={}){
+export function operationalAudience(propertyId:string,entityType:string,entityId:string,eventType:string,recordVersion:number,options:{staffEmployeeId?:string|null;staffOutletId?:string|null;staffBroadcast?:boolean;managerPermission?:string|null;ownerFinancial?:boolean}={}){
   const common={propertyId,entityType,entityId,eventType,recordVersion};
   const events:OperationalSignal[]=[
     {...common,audience:"MANAGER",requiredPermission:options.managerPermission??null},
     {...common,audience:"OWNER_OPERATIONAL"},
   ];
-  if(options.staffEmployeeId||options.staffOutletId)events.push({...common,audience:"STAFF",targetEmployeeId:options.staffEmployeeId??null,targetOutletId:options.staffOutletId??null});
+  if(options.staffBroadcast||options.staffEmployeeId||options.staffOutletId)events.push({...common,audience:"STAFF",targetEmployeeId:options.staffEmployeeId??null,targetOutletId:options.staffOutletId??null});
   if(options.ownerFinancial)events.push({...common,audience:"OWNER_FINANCIAL"});
   return events;
 }

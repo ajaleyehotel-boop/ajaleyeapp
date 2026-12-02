@@ -20,7 +20,7 @@ export async function POST(request:Request){
   const result=await prisma.$transaction(async tx=>{
    if(await tx.auditLog.findFirst({where:{userId:actor.id,action:"CREATE_ORDER",after:{path:["verificationId"],equals:payload.jti}}}))throw Error("VERIFY");
    const items=new Map(data.items.map(i=>[i.productId,i]));if(items.size!==data.items.length)throw Error("ITEMS");
-   const products=await tx.product.findMany({where:{propertyId:c.user.propertyId,active:true,id:{in:[...items.keys()]}}});if(products.length!==items.size)throw Error("ITEMS");
+   const products=await tx.product.findMany({where:{propertyId:c.user.propertyId,active:true,id:{in:[...items.keys()]}},select:{id:true,priceMinor:true,productionClass:true}});if(products.length!==items.size)throw Error("ITEMS");
    const type=data.serviceLocation==="INDOOR_BAR"?"BAR":data.serviceLocation==="LOUNGE"?"LOUNGE":data.serviceLocation==="ROOM"||data.serviceLocation==="HALL"?"HOTEL":c.user.staffId==="IBR-01"?"BAR":c.user.staffId==="LNG-01"?"LOUNGE":"HOTEL";
    const outlet=await tx.outlet.findFirst({where:{propertyId:c.user.propertyId,type}});if(!outlet)throw Error("LOCATION");
    if(data.tableId&&data.serviceLocation!=="LOUNGE")throw Error("LOCATION");

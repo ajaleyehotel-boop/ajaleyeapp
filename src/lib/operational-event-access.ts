@@ -29,15 +29,16 @@ export async function managerEventPage(account:AuthorizedAccount,cursor:string|n
 }
 
 export async function staffEventPage(context:StaffContext,cursor:string|null){
+  const broadcast={targetEmployeeId:null,targetOutletId:null,targetDepartment:null};
   if(!context.shift){
     if(context.user.permissions.includes("pos.login")){
       const outletIds=(await prisma.userOutlet.findMany({where:{userId:context.user.id},select:{outletId:true}})).map(row=>row.outletId);
-      return page({propertyId:context.user.propertyId,audience:"STAFF",OR:[{targetEmployeeId:context.user.id},...(outletIds.length?[{targetEmployeeId:null,targetOutletId:{in:outletIds}}]:[])]},cursor);
+      return page({propertyId:context.user.propertyId,audience:"STAFF",OR:[broadcast,{targetEmployeeId:context.user.id},...(outletIds.length?[{targetEmployeeId:null,targetOutletId:{in:outletIds}}]:[])]},cursor);
     }
-    return page({propertyId:context.user.propertyId,audience:"STAFF",targetEmployeeId:context.user.id},cursor);
+    return page({propertyId:context.user.propertyId,audience:"STAFF",OR:[broadcast,{targetEmployeeId:context.user.id}]},cursor);
   }
   const departments=[context.shift.duty,context.shift.outlet.type].filter(Boolean);
-  return page({propertyId:context.user.propertyId,audience:"STAFF",OR:[{targetEmployeeId:context.user.id},{targetEmployeeId:null,targetOutletId:context.shift.outlet.id},{targetEmployeeId:null,targetDepartment:{in:departments}}]},cursor);
+  return page({propertyId:context.user.propertyId,audience:"STAFF",OR:[broadcast,{targetEmployeeId:context.user.id},{targetEmployeeId:null,targetOutletId:context.shift.outlet.id},{targetEmployeeId:null,targetDepartment:{in:departments}}]},cursor);
 }
 
 export async function ownerEventPage(account:AuthorizedAccount,cursor:string|null,financial:boolean){
