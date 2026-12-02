@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { netOrderMinor } from "@/lib/accounting";
 import { requireOwnerFinancialAccess } from "@/lib/authorization";
+import {hotelRoomNumbers} from "@/lib/hotel-room-types";
 
 const empty = { connected: false, inHouse: 0, arrivals: 0, departures: 0, occupancyPercent: 0, reservations: [] as { id: string; reference: string; guest: string; phone: string | null; room: string; roomType: string; checkIn: string; checkOut: string; status: string; chargesMinor: number }[], roomTypes: [] as { id: string; name: string }[], occupancy: [] as { name: string; total: number; occupied: number; available: number; percentage: number }[] };
 
@@ -17,9 +18,9 @@ export async function getReservationsOverview(filters: { q?: string; status?: st
     const validStatus = ["PENDING", "CONFIRMED", "CHECKED_IN", "CHECKED_OUT", "CANCELLED", "NO_SHOW"].includes(filters.status ?? "") ? filters.status : undefined;
     const validRoomType = roomTypes.some((type) => type.id === filters.roomType) ? filters.roomType : undefined;
     const [allRooms, allReservations, rows] = await Promise.all([
-      prisma.room.findMany({ where: { outletId: hotel.id }, include: { roomType: true } }),
-      prisma.reservation.findMany({ where: { room: { outletId: hotel.id }, status: { in: ["CONFIRMED", "CHECKED_IN"] } }, select: { status: true, checkInAt: true, checkOutAt: true } }),
-      prisma.reservation.findMany({ where: { room: { outletId: hotel.id, ...(validRoomType ? { roomTypeId: validRoomType } : {}) }, ...(validStatus ? { status: validStatus as "PENDING" | "CONFIRMED" | "CHECKED_IN" | "CHECKED_OUT" | "CANCELLED" | "NO_SHOW" } : {}), ...(filters.q ? { OR: [{ reference: { contains: filters.q, mode: "insensitive" } }, { guest: { name: { contains: filters.q, mode: "insensitive" } } }, { guest: { phone: { contains: filters.q } } }, { room: { number: { contains: filters.q } } }] } : {}) }, include: { guest: { select: { name: true, phone: true } }, room: { include: { roomType: true } }, orders: { where: { status: "COMPLETED" }, select: { totalMinor: true, refunds: { select: { amountMinor: true } } } } }, orderBy: { checkInAt: "desc" }, take: 100 }),
+      prisma.room.findMany({ where: { outletId: hotel.id,number:{in:hotelRoomNumbers} }, include: { roomType: true } }),
+      prisma.reservation.findMany({ where: { room: { outletId: hotel.id,number:{in:hotelRoomNumbers} }, status: { in: ["CONFIRMED", "CHECKED_IN"] } }, select: { status: true, checkInAt: true, checkOutAt: true } }),
+      prisma.reservation.findMany({ where: { room: { outletId: hotel.id,number:{in:hotelRoomNumbers}, ...(validRoomType ? { roomTypeId: validRoomType } : {}) }, ...(validStatus ? { status: validStatus as "PENDING" | "CONFIRMED" | "CHECKED_IN" | "CHECKED_OUT" | "CANCELLED" | "NO_SHOW" } : {}), ...(filters.q ? { OR: [{ reference: { contains: filters.q, mode: "insensitive" } }, { guest: { name: { contains: filters.q, mode: "insensitive" } } }, { guest: { phone: { contains: filters.q } } }, { room: { number: { contains: filters.q } } }] } : {}) }, include: { guest: { select: { name: true, phone: true } }, room: { include: { roomType: true } }, orders: { where: { status: "COMPLETED" }, select: { totalMinor: true, refunds: { select: { amountMinor: true } } } } }, orderBy: { checkInAt: "desc" }, take: 100 }),
     ]);
     const inHouse = allReservations.filter((reservation) => reservation.status === "CHECKED_IN").length;
     const arrivals = allReservations.filter((reservation) => reservation.checkInAt >= start && reservation.checkInAt < end).length;

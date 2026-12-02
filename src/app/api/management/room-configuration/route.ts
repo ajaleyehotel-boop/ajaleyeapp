@@ -1,16 +1,16 @@
 import {NextResponse} from "next/server";
 import {z} from "zod";
 import {authorizationStatus,requireManagerOperationalAccess} from "@/lib/authorization";
-import {hotelRoomTypes} from "@/lib/hotel-room-types";
+import {hotelRoomNumbers,hotelRoomTypeForNumber,hotelRoomTypes} from "@/lib/hotel-room-types";
 import {prisma} from "@/lib/prisma";
 
 const headers={"Cache-Control":"private, no-store"};
-const roomNumbers=Array.from({length:19},(_,index)=>String(101+index));
+const roomNumbers=hotelRoomNumbers;
 const typeNames=hotelRoomTypes.map(type=>type.name);
 const schema=z.object({rooms:z.array(z.object({number:z.enum(roomNumbers as [string,...string[]]),typeName:z.enum(typeNames as [typeof typeNames[number],...typeof typeNames])})).length(19)}).superRefine((value,ctx)=>{if(new Set(value.rooms.map(room=>room.number)).size!==19)ctx.addIssue({code:"custom",message:"Every room from 101 to 119 is required."})});
 
 export async function GET(){
- try{const account=await requireManagerOperationalAccess();const hotel=await prisma.outlet.findFirst({where:{propertyId:account.propertyId,type:"HOTEL"},select:{id:true}});const rooms=hotel?await prisma.room.findMany({where:{outletId:hotel.id,number:{in:roomNumbers}},select:{number:true,roomType:{select:{name:true}}},orderBy:{number:"asc"}}):[];const mapping=new Map(rooms.map(room=>[room.number,room.roomType.name]));return NextResponse.json({roomNumbers,roomTypes:typeNames,rooms:roomNumbers.map(number=>({number,typeName:mapping.get(number)??""}))},{headers})}
+ try{const account=await requireManagerOperationalAccess();const hotel=await prisma.outlet.findFirst({where:{propertyId:account.propertyId,type:"HOTEL"},select:{id:true}});const rooms=hotel?await prisma.room.findMany({where:{outletId:hotel.id,number:{in:roomNumbers}},select:{number:true,roomType:{select:{name:true}}},orderBy:{number:"asc"}}):[];const mapping=new Map(rooms.map(room=>[room.number,room.roomType.name]));return NextResponse.json({roomNumbers,roomTypes:typeNames,rooms:roomNumbers.map(number=>({number,typeName:mapping.get(number)??hotelRoomTypeForNumber(number)??""}))},{headers})}
  catch(error){const status=authorizationStatus(error)??500;return NextResponse.json({error:status===401?"Unauthorized":status===403?"Forbidden":"Room configuration is unavailable."},{status,headers})}
 }
 

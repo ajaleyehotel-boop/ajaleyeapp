@@ -6,6 +6,7 @@ import { isMoneyReceived } from "@/lib/accounting";
 import { businessRangeBounds } from "@/lib/date-range";
 import type { StaffContext } from "@/lib/staff-access";
 import {productionTotals} from "@/lib/production-policy";
+import {hotelRoomNumbers} from "@/lib/hotel-room-types";
 
 type TicketStage="NEW"|"ACCEPTED"|"PREPARING"|"READY"|"COLLECTED";
 function combinedStage(stages:TicketStage[]){
@@ -32,7 +33,7 @@ export async function getServiceTables(context:StaffContext,serviceType?:"BAR"|"
 export async function getServiceStock(context:StaffContext,serviceType?:"BAR"|"LOUNGE"){const items=await prisma.inventoryItem.findMany({where:context.preview&&serviceType?{outlet:{propertyId:context.user.propertyId,type:serviceType}}:{outletId:context.shift!.outlet.id},include:{product:{select:{name:true}}}});return items.filter(i=>i.quantity.lte(i.reorderLevel)).map(i=>({id:i.id,name:i.product.name,quantity:Number(i.quantity),unit:i.unit}))}
 export async function getReceptionData(context:StaffContext){
  const bounds=businessRangeBounds("today");
- const[rooms,reservations]=await Promise.all([prisma.room.findMany({where:{outlet:{propertyId:context.user.propertyId,type:"HOTEL"}},include:{roomType:true},orderBy:{number:"asc"}}),prisma.reservation.findMany({where:{room:{outlet:{propertyId:context.user.propertyId,type:"HOTEL"}}},include:{guest:true,room:{include:{roomType:true}},orders:{include:{items:{include:{product:{select:{name:true}}}},payments:{include:{refunds:true}},refunds:true}}},orderBy:{checkInAt:"desc"},take:150})]);
+ const[rooms,reservations]=await Promise.all([prisma.room.findMany({where:{number:{in:hotelRoomNumbers},outlet:{propertyId:context.user.propertyId,type:"HOTEL"}},include:{roomType:true},orderBy:{number:"asc"}}),prisma.reservation.findMany({where:{room:{number:{in:hotelRoomNumbers},outlet:{propertyId:context.user.propertyId,type:"HOTEL"}}},include:{guest:true,room:{include:{roomType:true}},orders:{include:{items:{include:{product:{select:{name:true}}}},payments:{include:{refunds:true}},refunds:true}}},orderBy:{checkInAt:"desc"},take:150})]);
  return{rooms:rooms.map(r=>({id:r.id,number:r.number,type:r.roomType.name,status:r.status,rateMinor:Number(r.roomType.baseRateMinor)})),reservations:reservations.map(r=>{const charges=r.orders.filter(o=>!["CANCELLED","VOIDED"].includes(o.status)).reduce((s,o)=>s+Number(o.totalMinor)-o.refunds.reduce((v,x)=>v+Number(x.amountMinor),0),0);const paid=r.orders.flatMap(o=>o.payments).filter(p=>isMoneyReceived(p.method,p.status)).reduce((s,p)=>s+Number(p.amountMinor)-p.refunds.reduce((v,x)=>v+Number(x.amountMinor),0),0);return{id:r.id,reference:r.reference,guest:r.guest.name,phone:r.guest.phone,room:r.room.number,roomId:r.roomId,roomType:r.room.roomType.name,status:r.status,checkIn:r.checkInAt.toISOString(),checkOut:r.checkOutAt.toISOString(),chargesMinor:charges,paidMinor:paid,billItems:r.orders.filter(o=>!["CANCELLED","VOIDED"].includes(o.status)).flatMap(o=>o.items.map(i=>({id:i.id,name:i.product.name,quantity:Number(i.quantity),totalMinor:Number(i.totalMinor),reference:o.reference}))),arriving:r.checkInAt>=bounds.start&&r.checkInAt<bounds.end,departing:r.checkOutAt>=bounds.start&&r.checkOutAt<bounds.end}})};
 }
 export type ReceptionData=Awaited<ReturnType<typeof getReceptionData>>;
