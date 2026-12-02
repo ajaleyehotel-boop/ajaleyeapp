@@ -357,6 +357,7 @@ model Property {
   productionEvents        ProductionEvent[]
   operationalTasks        OperationalTask[]
   serviceAssignments      ServiceAssignment[]
+  staffPinResetTokens     StaffPinResetToken[]
   createdAt               DateTime                 @default(now())
   updatedAt               DateTime                 @updatedAt
   operationalEvents       OperationalEvent[]
@@ -531,6 +532,11 @@ model User {
   name                           String
   passwordHash                   String?
   quickPinHash                   String?
+  transactionPinHash             String?
+  pinFailedAttempts              Int                      @default(0)
+  pinLockedUntil                 DateTime?
+  pinUpdatedAt                   DateTime?
+  transactionPinVersion          Int                      @default(0)
   role                           Role                     @default(STAFF)
   active                         Boolean                  @default(true)
   permissions                    String[]                 @default([])
@@ -575,10 +581,42 @@ model User {
   targetedOperationalEvents      OperationalEvent[]       @relation("OperationalEventTargetEmployee")
   roomServiceEvents              RoomServiceEvent[]
   hallBookingEvents              HallBookingEvent[]
+  staffPinResetTokens            StaffPinResetToken[]     @relation("StaffPinResetUser")
+  staffPinResetRequests          StaffPinResetToken[]     @relation("StaffPinResetRequester")
   createdAt                      DateTime                 @default(now())
   updatedAt                      DateTime                 @updatedAt
 
   @@index([propertyId, role, active])
+}
+
+/// A short-lived, single-use email link for replacing an employee transaction
+/// PIN. Only a SHA-256 digest is stored; the link token never enters the
+/// database, audit log, or application response body.
+model StaffPinResetToken {
+  id               String                 @id @default(cuid())
+  propertyId       String
+  userId           String
+  requestedByPosId String?
+  tokenHash        String                 @unique @db.Char(64)
+  expiresAt        DateTime
+  usedAt           DateTime?
+  revokedAt        DateTime?
+  deliveryStatus   PinResetDeliveryStatus @default(PENDING)
+  sentAt           DateTime?
+  requestedAt      DateTime               @default(now())
+  property         Property               @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  user             User                   @relation("StaffPinResetUser", fields: [userId], references: [id], onDelete: Cascade)
+  requestedByPos   User?                  @relation("StaffPinResetRequester", fields: [requestedByPosId], references: [id], onDelete: SetNull)
+
+  @@index([userId, requestedAt])
+  @@index([requestedByPosId, requestedAt])
+  @@index([propertyId, expiresAt])
+}
+
+enum PinResetDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
 }
 
 enum OperationalEventAudience {

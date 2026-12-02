@@ -32,7 +32,7 @@ export function StaffLoginForm() {
     <div className="staff-secure-divider"><span/><ShieldCheck/><span/></div>
     <div className="staff-login-notes">
       <article><span><LockKeyhole/></span><div><b>Managed POS Account</b><p>POS accounts are set up by management, not individual servers.<br/>All staff actions are attributed and logged.</p></div></article>
-      <article><span><Smartphone/></span><div><b>Individual Staff Verification</b><p>Every order, reservation and booking action requires the staff member’s own ID and password. The POS remains signed in.</p></div></article>
+      <article><span><Smartphone/></span><div><b>Individual Staff Verification</b><p>Every order, reservation and booking action requires the staff member’s own ID and four-digit PIN. Employees are never kept signed in.</p></div></article>
     </div>
   </div>;
 }

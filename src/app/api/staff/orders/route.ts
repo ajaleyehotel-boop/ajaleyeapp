@@ -12,9 +12,9 @@ export async function POST(request:Request){
  const parsed=schema.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Check order, location and payment point."},{status:400});const data=parsed.data;
  try{
   const{payload}=await jwtVerify(data.verificationToken,new TextEncoder().encode(process.env.AUTH_SECRET),{algorithms:["HS256"]});
-  if(payload.purpose!=="ORDER"||typeof payload.staffId!=="string"||!payload.jti||payload.posAccountId!==c.user.id||payload.propertyId!==c.user.propertyId||payload.deviceId!==data.deviceId||new Date(data.occurredAt).getTime()>Date.now()+300000)throw Error("VERIFY");
+  if(payload.purpose!=="ORDER"||typeof payload.staffId!=="string"||typeof payload.pinVersion!=="number"||!payload.jti||payload.posAccountId!==c.user.id||payload.propertyId!==c.user.propertyId||payload.deviceId!==data.deviceId||new Date(data.occurredAt).getTime()>Date.now()+300000)throw Error("VERIFY");
   const actor=await prisma.user.findUnique({where:{id:payload.staffId},include:{outlets:true}});
-  if(!actor?.active||actor.propertyId!==c.user.propertyId||actor.permissions.includes("pos.login")||!actor.permissions.some(p=>["*","order.create"].includes(p))||!actor.outlets.length)throw Error("VERIFY");
+  if(!actor?.active||actor.propertyId!==c.user.propertyId||actor.transactionPinVersion!==payload.pinVersion||actor.permissions.includes("pos.login")||!actor.permissions.some(p=>["*","order.create"].includes(p))||!actor.outlets.length)throw Error("VERIFY");
   const prior=await prisma.order.findUnique({where:{idempotencyKey:data.idempotencyKey}});
   if(prior){if(prior.staffId!==actor.id||prior.originDevice!==data.deviceId)throw Error("VERIFY");return NextResponse.json({id:prior.id,reference:prior.reference})}
   const result=await prisma.$transaction(async tx=>{
@@ -38,5 +38,5 @@ export async function POST(request:Request){
    if(data.tableId)await tx.diningTable.update({where:{id:data.tableId},data:{status:"OCCUPIED"}});
    return order;
   },{isolationLevel:"Serializable"});return NextResponse.json(result,{status:201});
- }catch(error){const message=error instanceof Error?error.message:"";return NextResponse.json({error:message==="VERIFY"||message.includes("exp")?"Enter your staff ID and password again before submitting.":message.includes("PRODUCTION_CLASS")||message.includes("DRINK_DESTINATION")?"One or more items require an explicit production configuration.":message==="ROUTING"?"This production or payment route is not authorized.":message==="LOCATION"?"Choose a valid table, occupied room or confirmed event.":"Order could not be saved. Your local copy is retained."},{status:400})}
+ }catch(error){const message=error instanceof Error?error.message:"";return NextResponse.json({error:message==="VERIFY"||message.includes("exp")?"Enter your staff ID and PIN again before submitting.":message.includes("PRODUCTION_CLASS")||message.includes("DRINK_DESTINATION")?"One or more items require an explicit production configuration.":message==="ROUTING"?"This production or payment route is not authorized.":message==="LOCATION"?"Choose a valid table, occupied room or confirmed event.":"Order could not be saved. Your local copy is retained."},{status:400})}
 }

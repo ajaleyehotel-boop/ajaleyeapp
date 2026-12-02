@@ -1,6 +1,5 @@
 import { assertCashReceipt,assertAssignedCashHandoverVerifier,canCollectOwnOrder } from "@/lib/staff-cash-policy";
 import { NextResponse } from "next/server";
-import { compare,hash } from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff-access";
@@ -8,7 +7,7 @@ import { serviceActor } from "@/lib/staff-service-actor";
 import { isMoneyReceived } from "@/lib/accounting";
 import { terminalRules,drawerMovementMinor } from "@/lib/staff-service-rules";
 import { remainingData } from "@/lib/staff-remaining";
-const schema=z.object({verificationToken:z.string(),deviceId:z.string().min(1).max(80),action:z.enum(["READ","READ_DEBTS","RESPONSE","ADDENDUM","PASSWORD","START_SHIFT","CLOSE_SHIFT","DEBT_NOTE","DEBT_REQUEST","READ_HANDOVERS","CONFIRM_HANDOVER"]),id:z.string().optional(),text:z.string().trim().max(1000).optional(),idempotencyKey:z.string().uuid().optional(),currentPassword:z.string().max(128).optional(),newPassword:z.string().min(12).max(128).optional(),outletId:z.string().optional(),duty:z.string().optional(),cash:z.number().int().nonnegative().max(10000000000).optional(),pending:z.number().int().nonnegative().optional()});
+const schema=z.object({verificationToken:z.string(),deviceId:z.string().min(1).max(80),action:z.enum(["READ","READ_DEBTS","RESPONSE","ADDENDUM","START_SHIFT","CLOSE_SHIFT","DEBT_NOTE","DEBT_REQUEST","READ_HANDOVERS","CONFIRM_HANDOVER"]),id:z.string().optional(),text:z.string().trim().max(1000).optional(),idempotencyKey:z.string().uuid().optional(),outletId:z.string().optional(),duty:z.string().optional(),cash:z.number().int().nonnegative().max(10000000000).optional(),pending:z.number().int().nonnegative().optional()});
 export async function POST(request:Request){
  const c=await getStaffContext();if(!c)return NextResponse.json({error:"Sign in at your POS centre."},{status:403});const parsed=schema.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Check the staff action details."},{status:400});const d=parsed.data;if(d.action==="RESPONSE"||d.action==="ADDENDUM")return NextResponse.json({error:"Use the current clarification response workflow."},{status:410});
  let actor;try{actor=await serviceActor(c,d,"PERSONAL")}catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Staff verification required."},{status:403})}
@@ -51,9 +50,6 @@ export async function POST(request:Request){
     if(saved.count!==1)throw Error("Cash receipt has already been confirmed.");
     entityId=shift.id;cashDetails={expectedCashMinor:expected,declaredCashMinor:declared,receivedCashMinor:d.cash,differenceMinor:d.cash-expected,staffId:shift.userId,managerId:actor.user.id,note:d.text??null};
     description=`Manager received cash ${d.cash/100} NGN; expected ${expected/100} NGN; staff declared ${declared/100} NGN. ${d.text??""}`;
-   }else if(d.action==="PASSWORD"){
-    if(!d.currentPassword||!d.newPassword||!actor.user.passwordHash||!await compare(d.currentPassword,actor.user.passwordHash))throw Error("Current password is incorrect.");
-    await tx.user.update({where:{id:actor.user.id},data:{passwordHash:await hash(d.newPassword,12)}});description="Staff password changed after identity verification";
    }else if(d.action==="RESPONSE"||d.action==="ADDENDUM"){
     if(!has("variance.explain")||!d.text||d.text.length<10)throw Error("Provide at least 10 characters and the assigned clarification permission.");
     const item=await tx.varianceCase.findFirst({where:{id:d.id,propertyId:c.user.propertyId,OR:[{salesStaffId:actor.user.id},{kitchenStaffId:actor.user.id}]}});if(!item)throw Error("This case is not assigned to you.");

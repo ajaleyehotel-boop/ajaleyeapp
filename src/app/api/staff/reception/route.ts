@@ -9,9 +9,9 @@ export async function POST(request:Request){
  const c=await getStaffContext();if(!c?.allowed.includes("reception"))return NextResponse.json({error:"Sign in at an authorized Reception POS."},{status:403});
  const body=await request.json().catch(()=>null);
  const verification=z.object({verificationToken:z.string().min(1),deviceId:z.string().min(1).max(80)}).safeParse(body);
- if(!verification.success)return NextResponse.json({error:"Enter your staff ID and password before accessing booking actions."},{status:403});
+ if(!verification.success)return NextResponse.json({error:"Enter your staff ID and four-digit PIN before accessing booking actions."},{status:403});
  const parsed=schema.safeParse(body);if(!parsed.success)return NextResponse.json({error:"Check the reservation details."},{status:400});const d=parsed.data;
- let actor;try{actor=await verifiedReceptionActor(c,verification.data.verificationToken,verification.data.deviceId)}catch{return NextResponse.json({error:"Staff verification expired or is not authorized for Reception. Verify your ID and password again."},{status:403})}
+ let actor;try{actor=await verifiedReceptionActor(c,verification.data.verificationToken,verification.data.deviceId)}catch{return NextResponse.json({error:"Staff verification expired or is not authorized for Reception. Verify your ID and PIN again."},{status:403})}
  const attribution={verificationId:actor.verificationId,posAccountId:c.user.id,posTerminal:c.user.staffId,deviceId:verification.data.deviceId,shiftId:null};
  try{const result=await prisma.$transaction(async tx=>{
  if(await tx.auditLog.findFirst({where:{propertyId:c.user.propertyId,after:{path:["verificationId"],equals:actor.verificationId}}}))throw Error("Staff verification has already been used. Refresh records, then verify again for a new action.");

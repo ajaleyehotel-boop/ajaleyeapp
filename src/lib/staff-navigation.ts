@@ -13,6 +13,7 @@ export const staffNavigation = [
   {id:"clarifications",label:"Clarifications",href:"/staff/clarifications",icon:"message"},
   {id:"shift",label:"My Shift",href:"/staff/shift",icon:"clock"},
   {id:"profile",label:"Profile",href:"/staff/profile",icon:"user"},
+  {id:"pin-reset",label:"Reset Staff PIN",href:"/staff/pin-reset",icon:"key"},
   {id:"settings",label:"Settings",href:"/staff/settings",icon:"shield"},
 ] as const;
 export type StaffSection=typeof staffNavigation[number]["id"];

@@ -29,8 +29,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
         if (portal === "staff" && user) {
           const sharedCentre = user.permissions.includes("pos.login") && ["RCP-01", "IBR-01", "LNG-01"].includes(user.staffId ?? "");
-          const individualOperator = user.permissions.some(permission => ["kitchen.record_production", "bar.serve", "lounge.serve"].includes(permission));
-          if (!sharedCentre && !individualOperator) return null;
+          if (!sharedCentre) return null;
         }
         if (!user?.passwordHash || user.lockedUntil && user.lockedUntil > new Date() || !await compare(password, user.passwordHash)) {
           if (user) { const failures = user.failedLogins + 1; await prisma.user.update({ where: { id: user.id }, data: { failedLogins: failures, lockedUntil: failures >= 5 ? new Date(Date.now() + 15 * 60_000) : null } }); await prisma.auditLog.create({ data: { propertyId: user.propertyId, userId: user.id, module: "Authentication", action: "LOGIN_FAILED", status: "Failed", description: `${portal === "owner" ? "Owner" : portal === "manager" ? "Manager" : "POS centre"} login attempt failed` } }); }
