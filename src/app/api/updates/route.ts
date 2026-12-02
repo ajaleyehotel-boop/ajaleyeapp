@@ -14,4 +14,4 @@ export async function GET(request:Request){try{
  else if(scope==="owner-financial"){result=await ownerEventPage(await requireOwnerFinancialAccess(),cursor,true)}
  else return NextResponse.json({error:"Invalid update scope."},{status:400,headers});
  return NextResponse.json({...result,transport:"polling",pollAfterMs:5000,serverTime:new Date().toISOString()},{headers});
- }catch(error){const status=authorizationStatus(error)??403;return NextResponse.json({error:"Updates are unavailable for this account."},{status,headers})}}
+ }catch(error){const status=authorizationStatus(error)??503;return NextResponse.json({error:status===503?"Updates are temporarily unavailable.":"Updates are unavailable for this account."},{status,headers})}}

@@ -9,4 +9,4 @@
 /* Durable update transport status. The healthy state stays visually quiet. */
 .portal-update-state{position:fixed;right:18px;bottom:18px;z-index:1200;border:1px solid #9a762c;background:#171717;color:#f4d58a;border-radius:999px;padding:7px 12px;font:600 12px/1.2 system-ui;box-shadow:0 8px 24px #0008}
 .portal-update-state.current{display:none}
-.portal-update-state.stale{border-color:#9d4b42;color:#ffd1ca}
+.portal-update-state.offline{border-color:#9c7628;color:#ffe29a}.portal-update-state.paused{border-color:#816531;color:#f4d99a}.portal-update-state.checking,.portal-update-state.reconnecting{border-color:#315b72;color:#b9ddf2}
