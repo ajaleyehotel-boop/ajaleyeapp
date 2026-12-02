@@ -29,6 +29,22 @@ export async function GET() {
   } catch (error) { return NextResponse.json({ error: "Owner access is required." }, { status: authorizationStatus(error) ?? 500, headers }); }
 }
 
+export async function DELETE(request: Request) {
+  try {
+    const actor = await requireOwnerFinancialAccess();
+    const parsed = z.object({ userId: z.string().min(1).max(80) }).safeParse(await readPasswordRequest(request));
+    if (!parsed.success) return NextResponse.json({ error: "Choose the manager login to remove." }, { status: 400, headers });
+    const removed = await prisma.$transaction(async tx => {
+      const updated = await tx.user.updateMany({ where: { id: parsed.data.userId, propertyId: actor.propertyId, role: "MANAGER", active: true }, data: { active: false, passwordHash: null, passwordVersion: { increment: 1 }, passwordChangeRequired: true, accountRecoveryEmail: null } });
+      if (updated.count !== 1) return false;
+      await tx.accountPasswordResetToken.updateMany({ where: { userId: parsed.data.userId, usedAt: null, revokedAt: null }, data: { revokedAt: new Date() } });
+      await tx.auditLog.create({ data: { propertyId: actor.propertyId, userId: actor.id, module: "Account Administration", action: "REMOVE_MANAGER_LOGIN", status: "Success", entityType: "User", entityId: parsed.data.userId, description: "Owner removed manager login access and revoked existing sessions and password reset links." } });
+      return true;
+    });
+    return removed ? NextResponse.json({ message: "Manager login removed. Their email can no longer sign in or recover this account. Existing sessions are revoked." }, { headers }) : NextResponse.json({ error: "An active manager login was not found." }, { status: 404, headers });
+  } catch (error) { return NextResponse.json({ error: "Manager access could not be removed." }, { status: authorizationStatus(error) ?? 400, headers }); }
+}
+
 export async function POST(request: Request) {
   try {
     const actor = await requireOwnerFinancialAccess();
@@ -53,6 +69,7 @@ export async function POST(request: Request) {
         const station = body.kind === "station" ? stations.find(s => s.id === body.stationId)! : null;
         const existing = await tx.user.findFirst({ where: { propertyId: actor.propertyId, ...(body.kind === "station" ? { role: "STAFF", staffId: body.stationId, permissions: { has: station!.permission } } : { id: body.userId, role: "MANAGER" }) }, select });
         if (!existing && !station) throw new Error("NOT_FOUND");
+        if (existing && !existing.active) throw new Error("NOT_FOUND");
         if (existing) user = await tx.user.update({ where: { id: existing.id }, data: { passwordHash, passwordChangeRequired: true, passwordVersion: { increment: 1 }, failedLogins: 0, lockedUntil: null, ...(body.kind === "station" ? { accountRecoveryEmail: body.recoveryEmail.toLowerCase() } : {}) }, select });
         else {
           const outlet = await tx.outlet.findFirst({ where: { propertyId: actor.propertyId, type: station!.outlet }, select: { id: true } });

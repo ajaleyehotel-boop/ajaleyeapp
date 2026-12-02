@@ -31,6 +31,17 @@ export function OwnerLoginAccounts() {
     } catch (error) { setMessage(error instanceof Error ? error.message : "Please try again."); }
     finally { setBusy(false); }
   }
+  async function removeManager(account: Account) {
+    if (!confirm(`Remove ${account.name}'s manager login? They will lose access, and existing sessions and reset links will be revoked.`)) return;
+    setBusy(true); setIssued(null); setMessage("");
+    try {
+      const response = await fetch("/api/owner/login-accounts", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: account.id }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setMessage(result.message); await load();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Please try again."); }
+    finally { setBusy(false); }
+  }
   return <section id="login-accounts" className="staff-panel login-account-admin">
     <header><h2>Manager, POS &amp; Kitchen Logins</h2></header>
     <p>Register a manager or issue station login details. Each temporary password must be changed before sign-in. Employee action PINs are managed separately.</p>
@@ -44,7 +55,7 @@ export function OwnerLoginAccounts() {
       <h3>Register a manager</h3><label>Manager name<input name="name" required minLength={2} maxLength={120}/></label><label>Manager email<input name="email" type="email" required maxLength={180}/></label>
       <button className="r7-gold" disabled={busy}>Register Manager &amp; Generate Login</button>
     </form>
-    {accounts.filter(a => a.role === "MANAGER").map(account => <article className="login-account-row" key={account.id}><span><strong>{account.name}</strong><small>{account.email} · {account.passwordChangeRequired ? "Password setup pending" : "Password set"}</small></span><button disabled={busy} onClick={() => { if (confirm(`Issue a new temporary password for ${account.name}? Existing sessions and the current password will stop working.`)) void issue({ kind: "manager-reset", userId: account.id }); }}>Reissue Temporary Login</button></article>)}
+    {accounts.filter(a => a.role === "MANAGER").map(account => <article className="login-account-row" key={account.id}><span><strong>{account.name}</strong><small>{account.email} · {!account.active ? "Login access removed" : account.passwordChangeRequired ? "Password setup pending" : "Password set"}</small></span>{account.active && <div><button disabled={busy} onClick={() => { if (confirm(`Issue a new temporary password for ${account.name}? Existing sessions and the current password will stop working.`)) void issue({ kind: "manager-reset", userId: account.id }); }}>Reissue Temporary Login</button><button disabled={busy} onClick={() => void removeManager(account)}>Remove Manager Login</button></div>}</article>)}
     <h3>POS centres and Kitchen</h3>
     {stationNames.map(([id, name]) => {
       const account = accounts.find(a => a.staffId === id);

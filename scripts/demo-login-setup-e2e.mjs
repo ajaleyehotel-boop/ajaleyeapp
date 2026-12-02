@@ -96,6 +96,14 @@ try {
   assert(new URL(manager.url()).pathname === '/manager/dashboard','Recovered password signs in without an initial-password bypass');
   const unavailable = await pos.request.post(new URL('/api/account-password/request',base).href,{data:{portal:'staff',identifier:'LNG-01'}});
   assert(unavailable.status() === 503,'Unconfigured email recovery reports unavailable without pretending to send mail');
+  const removed = await owner.request.delete(new URL('/api/owner/login-accounts',base).href,{data:{userId:issued.account.id}});
+  assert(removed.status() === 200,'Owner can remove a manager login');
+  await manager.goto(new URL('/manager/dashboard',base).href,{waitUntil:'networkidle'});
+  assert(new URL(manager.url()).pathname === '/manager/login','Removing a manager revokes an already signed-in session');
+  await login(manager,'manager',managerEmail,recoveredPassword,false);
+  assert(new URL(manager.url()).pathname === '/manager/login','Removed manager email and password cannot sign in again');
+  const deniedReissue = await owner.request.post(new URL('/api/owner/login-accounts',base).href,{data:{kind:'manager-reset',userId:issued.account.id}});
+  assert(deniedReissue.status() === 400,'Reissuing credentials cannot silently reactivate a removed manager');
   const report={runId,checks,passed:true};
   await writeFile(resolve(root,'.tmp/development-test-weeks',`${runId}-login-setup-e2e-report.json`),JSON.stringify(report,null,2));
   console.log(JSON.stringify({passed:true,checks:checks.length},null,2));
