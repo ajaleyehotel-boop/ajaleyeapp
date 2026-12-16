@@ -41,7 +41,7 @@ function orderStatus(order: GuestOrder) {
   if (order.delivered) return "Delivered";
   const tickets = order.productionTickets;
   if (!tickets.length && order.status === "OPEN") return "Waiting for Reception";
-  if (tickets.length && tickets.every(({ status }) => status === "COLLECTED")) return "Collected for room delivery";
+  if (tickets.length && tickets.every(({ status }) => status === "COLLECTED")) return "Served";
   if (tickets.length && tickets.every(({ status }) => ["READY", "COLLECTED"].includes(status))) return "Ready for collection";
   if (tickets.some(({ status }) => status === "PREPARING")) return "Preparing";
   return "Received";
@@ -50,10 +50,10 @@ function orderStatus(order: GuestOrder) {
 function OrderProgress({ order }: { order: GuestOrder }) {
   if (["VOIDED", "CANCELLED"].includes(order.status)) return null;
   const stages = ["NEW", "ACCEPTED", "PREPARING", "READY", "COLLECTED"];
-  const foodLabels = ["Received", "Accepted", "Preparing", "Ready", "Collected for delivery", "Delivered"];
+  const foodLabels = ["Received", "Accepted", "Preparing", "Ready", "Served to room"];
   const food = order.productionTickets.find(ticket => ticket.department === "KITCHEN");
   const drinks = order.productionTickets.filter(ticket => ticket.department !== "KITCHEN");
-  const foodStage = order.delivered ? 5 : food ? stages.indexOf(food.status) : -1;
+  const foodStage = order.delivered ? stages.length - 1 : food ? stages.indexOf(food.status) : -1;
   const drinksAccepted = drinks.length > 0 && drinks.every(ticket => ticket.status !== "NEW");
   const drinksServed = drinks.length > 0 && drinks.every(ticket => ticket.status === "COLLECTED");
 

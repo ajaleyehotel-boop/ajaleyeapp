@@ -17,6 +17,9 @@ const ticketPageSize = 4;
 type PendingAction = { label: string; body: Record<string, unknown>; eventId: string };
 const labels: Record<Stage, string> = { NEW: "New", ACCEPTED: "Accepted", PREPARING: "Preparing", READY: "Ready / Issue", COLLECTED: "Issued" };
 const tones: Record<Stage, string> = { NEW: "gold", ACCEPTED: "blue", PREPARING: "orange", READY: "green", COLLECTED: "purple" };
+function ticketStageLabel(ticket: KitchenBoardTicket, stage = ticket.stage) {
+  return ticket.roomService && stage === "COLLECTED" ? "Served to guest" : labels[stage as Stage] ?? stage;
+}
 const nextAction: Partial<Record<Stage, { action: "ACCEPT" | "PREPARE" | "READY" | "COLLECT"; label: string; help: string }>> = {
   NEW: { action: "ACCEPT", label: "Accept ticket", help: "Confirm that the Kitchen received this server ticket." },
   ACCEPTED: { action: "PREPARE", label: "Start preparing", help: "Record that preparation has begun." },
@@ -104,7 +107,9 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
   }
 
   const selectedStage = selected?.stage as Stage | undefined;
-  const next = selectedStage ? nextAction[selectedStage] : undefined;
+  const next = selected?.roomService && selectedStage === "READY"
+    ? { action: "COLLECT" as const, label: "Confirm served to guest", help: "Once the guest receives the food, confirm the quantities served and verify with your PIN." }
+    : selectedStage ? nextAction[selectedStage] : undefined;
   const quantityItems = !selected ? [] : next?.action === "READY"
     ? selected.items.filter(item => item.prepared - item.rejected - item.waste < item.ordered)
     : next?.action === "COLLECT" ? selected.items.filter(item => !item.issueRecorded) : [];
@@ -119,10 +124,10 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
     }}>
       <div>
         <small>Next Kitchen action</small>
-        <h3>{next?.label ?? "Kitchen issue completed"}</h3>
+        <h3>{next?.label ?? (selected.roomService && selectedStage === "COLLECTED" ? "Food served to guest" : "Kitchen issue completed")}</h3>
         {next && <p>{next.help}</p>}
         {quantityItems.length > 0 && <div className="kitchen-stage-quantities">{quantityItems.map(item => <label key={item.id}>
-          {item.name} · {next?.action === "READY" ? "Prepared now" : "Issued now"}
+          {item.name} · {next?.action === "READY" ? "Prepared now" : selected.roomService ? "Served now" : "Issued now"}
           <input type="number" name={item.id} min={next?.action === "READY" ? missingPrepared(item) : 0} max={9999} step={1} required defaultValue={next?.action === "READY" ? missingPrepared(item) : Math.ceil(item.ordered)}/>
         </label>)}</div>}
         {next?.action === "COLLECT" && <label>Issue note for any quantity difference<input value={collectionNote} onChange={event => setCollectionNote(event.target.value)} maxLength={500}/></label>}
@@ -144,9 +149,9 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
     <nav className="kitchen-filters" aria-label="Kitchen ticket status">{(["ALL", ...stages] as Filter[]).map(stage => <button key={stage} type="button" className={filter === stage ? "active" : ""} aria-pressed={filter === stage} onClick={() => { setFilter(stage); setTicketPage(0); setSelectedId(""); setCollectionNote(""); }}>{stage === "ALL" ? "All tickets" : labels[stage]} <b>{stage === "ALL" ? tickets.length : tickets.filter(ticket => ticket.stage === stage).length}</b></button>)}</nav>
     {differences > 0 && <p className="kitchen-differences">{differences} issued {differences === 1 ? "ticket has" : "tickets have"} a quantity difference.</p>}
 
-    <div className="kitchen-layout"><section className="kitchen-queue kitchen-queue-paged" aria-label="Kitchen ticket queue" onTouchStart={event => { const touch=event.touches[0]; ticketTouch.current=event.touches.length===1&&touch?{x:touch.clientX,y:touch.clientY}:null; }} onTouchCancel={()=>{ticketTouch.current=null}} onTouchEnd={event => { const start=ticketTouch.current; ticketTouch.current=null; const end=event.changedTouches[0]; if(!start||!end)return; const dx=end.clientX-start.x; if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(end.clientY-start.y)*1.4)changeTicketPage(dx<0?1:-1); }}><header><h3>Server tickets</h3><span>{visible.length ? `${pageStart+1}–${pageStart+pageTickets.length} of ${visible.length}` : "0 tickets"}</span></header>{pageCount>1&&<nav className="kitchen-ticket-pagination" aria-label="Server ticket pages"><button type="button" disabled={currentPage===0} onClick={()=>changeTicketPage(-1)}>← Previous</button><span role="status">Page {currentPage+1} of {pageCount}</span><button type="button" disabled={currentPage+1===pageCount} onClick={()=>changeTicketPage(1)}>Next →</button></nav>}{pageTickets.length ? pageTickets.map(ticket => <button key={ticket.id} className={selected?.id === ticket.id ? "selected" : ""} onClick={() => { setSelectedId(ticket.id); setCollectionNote(""); }}><span className="kitchen-ticket-top"><strong>{ticket.reference}</strong><Badge tone={tones[ticket.stage as Stage] ?? "gold"}>{labels[ticket.stage as Stage] ?? ticket.stage}</Badge></span><span className="kitchen-ticket-context"><MapPin size={13}/>{ticket.location}<Clock3 size={13}/>{time(ticket.createdAt)}</span><span className="kitchen-ticket-staff"><UserRound size={13}/>Server: {ticket.originalServer.name}{ticket.originalServer.staffId ? ` · ${ticket.originalServer.staffId}` : ""}</span><span className="kitchen-ticket-items">{ticket.items.map(item => <span key={item.id}><b>{item.ordered}×</b> {item.name}<small>{item.issueRecorded ? `${item.issued}/${item.ordered} issued` : `${item.prepared}/${item.ordered} prepared`}</small></span>)}</span></button>) : <p className="kitchen-board-empty">No tickets match this view.</p>}</section>
+    <div className="kitchen-layout"><section className="kitchen-queue kitchen-queue-paged" aria-label="Kitchen ticket queue" onTouchStart={event => { const touch=event.touches[0]; ticketTouch.current=event.touches.length===1&&touch?{x:touch.clientX,y:touch.clientY}:null; }} onTouchCancel={()=>{ticketTouch.current=null}} onTouchEnd={event => { const start=ticketTouch.current; ticketTouch.current=null; const end=event.changedTouches[0]; if(!start||!end)return; const dx=end.clientX-start.x; if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(end.clientY-start.y)*1.4)changeTicketPage(dx<0?1:-1); }}><header><h3>Server tickets</h3><span>{visible.length ? `${pageStart+1}–${pageStart+pageTickets.length} of ${visible.length}` : "0 tickets"}</span></header>{pageCount>1&&<nav className="kitchen-ticket-pagination" aria-label="Server ticket pages"><button type="button" disabled={currentPage===0} onClick={()=>changeTicketPage(-1)}>← Previous</button><span role="status">Page {currentPage+1} of {pageCount}</span><button type="button" disabled={currentPage+1===pageCount} onClick={()=>changeTicketPage(1)}>Next →</button></nav>}{pageTickets.length ? pageTickets.map(ticket => <button key={ticket.id} className={selected?.id === ticket.id ? "selected" : ""} onClick={() => { setSelectedId(ticket.id); setCollectionNote(""); }}><span className="kitchen-ticket-top"><strong>{ticket.reference}</strong><Badge tone={tones[ticket.stage as Stage] ?? "gold"}>{ticketStageLabel(ticket)}</Badge></span><span className="kitchen-ticket-context"><MapPin size={13}/>{ticket.location}<Clock3 size={13}/>{time(ticket.createdAt)}</span><span className="kitchen-ticket-staff"><UserRound size={13}/>Server: {ticket.originalServer.name}{ticket.originalServer.staffId ? ` · ${ticket.originalServer.staffId}` : ""}</span><span className="kitchen-ticket-items">{ticket.items.map(item => <span key={item.id}><b>{item.ordered}×</b> {item.name}<small>{item.issueRecorded ? `${item.issued}/${item.ordered} issued` : `${item.prepared}/${item.ordered} prepared`}</small></span>)}</span></button>) : <p className="kitchen-board-empty">No tickets match this view.</p>}</section>
 
-      <section className="kitchen-detail" aria-label="Selected Kitchen ticket">{selected ? <><header className="kitchen-detail-head"><div><span>Selected server ticket</span><h2>{selected.reference}</h2><p><MapPin size={14}/>{selected.location} · recorded {time(selected.createdAt)}</p></div><Badge tone={tones[selected.stage as Stage] ?? "gold"}>{labels[selected.stage as Stage] ?? selected.stage}</Badge></header>
+      <section className="kitchen-detail" aria-label="Selected Kitchen ticket">{selected ? <><header className="kitchen-detail-head"><div><span>Selected server ticket</span><h2>{selected.reference}</h2><p><MapPin size={14}/>{selected.location} · recorded {time(selected.createdAt)}</p></div><Badge tone={tones[selected.stage as Stage] ?? "gold"}>{ticketStageLabel(selected)}</Badge></header>
         {(selected.roomCashBalanceMinor ?? 0) > 0 && <form className="kitchen-next-action" key={selected.orderId} onSubmit={event => {
           event.preventDefault();
           const amount = Number(new FormData(event.currentTarget).get("cashReceived"));
@@ -176,7 +181,7 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
               <button className="r7-gold" disabled={busy}>Record debt</button>
             </form>
           </details>)}
-        <ol className="kitchen-progress" aria-label="Production progress">{stages.map((stage, index) => { const current = stages.indexOf(selected.stage as Stage), done = index < current, active = index === current; return <li key={stage} className={done ? "done" : active ? "active" : ""}><i>{done ? "✓" : index + 1}</i><span>{labels[stage]}</span></li>; })}</ol>
+        <ol className="kitchen-progress" aria-label="Production progress">{stages.map((stage, index) => { const current = stages.indexOf(selected.stage as Stage), done = index < current, active = index === current; return <li key={stage} className={done ? "done" : active ? "active" : ""}><i>{done ? "✓" : index + 1}</i><span>{ticketStageLabel(selected, stage)}</span></li>; })}</ol>
         <div className="kitchen-order-context"><div><small>Original ordering server</small><strong>{selected.originalServer.name}</strong><span>{selected.originalServer.staffId ?? "Staff ID unavailable"}</span></div>{selected.currentServer && (selected.currentServer.staffId!==selected.originalServer.staffId||selected.currentServer.name!==selected.originalServer.name) && <div><small>Current assigned server</small><strong>{selected.currentServer.name}</strong><span>{selected.currentServer.staffId ?? "Staff ID unavailable"}</span></div>}<div><small>Service location</small><strong>{selected.location}</strong><span>{selected.outlet}</span></div></div>
         {selected.notes && <p className="kitchen-server-note"><Server size={16}/><b>Server note:</b> {selected.notes}</p>}
         {stageAction}
