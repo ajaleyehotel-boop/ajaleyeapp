@@ -3,15 +3,15 @@ import { canRecordService,drinkServiceStatus,matchesOrderFilter,orderViewStatus,
 const base={status:"OPEN",stage:"NEW",served:false,cancelRequested:false,paymentStatus:"Unpaid"} as const;
 describe("Orders register",()=>{
  it("shows drinks only as served or not served, including older preparing records",()=>{
-  const drink={destination:"BAR",productionStage:"PREPARING"};
-  const order={...base,stage:"PREPARING",items:[drink]};
+  const drink={destination:"BAR",productionStage:"PREPARING"} as const;
+  const order={...base,stage:"PREPARING" as const,items:[drink]};
   expect(orderViewStatus(order)).toBe("Not served");
   expect(matchesOrderFilter(order,"Preparing")).toBe(false);
   expect(orderViewStatus({...order,items:[{...drink,productionStage:"COLLECTED"}]})).toBe("Served");
  });
  it("uses the food stage independently of drinks on a mixed order",()=>{
-  const drink={destination:"BAR",productionStage:"ACCEPTED"};
-  const order={...base,stage:"PREPARING",items:[drink,{destination:"KITCHEN",productionStage:"COLLECTED"}]};
+  const drink={destination:"BAR",productionStage:"ACCEPTED"} as const;
+  const order={...base,stage:"PREPARING" as const,items:[drink,{destination:"KITCHEN",productionStage:"COLLECTED" as const}]};
   expect(orderViewStatus(order)).toBe("Collected");
   expect(drinkServiceStatus(order,drink)).toBe("Not served");
  });

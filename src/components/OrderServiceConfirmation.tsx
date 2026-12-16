@@ -20,7 +20,7 @@ export function OrderServiceConfirmation({order}:{order:RedesignOrder}){
    <p role="status"><strong>Service</strong> {order.served ? (roomService ? "Delivered" : "Served")
      : serviceAllowed ? (roomService ? "Ready for room delivery" : "Ready to serve")
      : drinksOnly ? (order.items.every(item=>drinkServiceStatus(order,item)==="Served") ? "Drinks served" : "Drinks not served")
-     : productionServiceLabel(food ? { stage: food.productionStage, status: "" } : order)}</p>
+     : productionServiceLabel(food ? { stage: food.productionStage } : order)}</p>
    {roomService && drinksPending && order.items.some(item => item.destination !== "KITCHEN" && item.productionStage === "NEW") &&
     <button type="button" disabled={busy} onClick={()=>selectAction("ACCEPT_DRINKS")}>Accept Drinks Order</button>}
    {(drinksPending||finishPaidDrinks)&&<button type="button" className={drinksOnly?"r7-gold":undefined} disabled={busy}
