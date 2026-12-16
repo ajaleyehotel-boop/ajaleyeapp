@@ -43,3 +43,32 @@
 .guest-order-request ul { list-style: none; padding: 0; }
 .guest-order-request li { padding: 4px 0; }
 .guest-order-total { padding-block: 6px; border-top: 1px solid #416170; }
+
+html:has(.orders-selected-detail[open]) { overflow: hidden; }
+dialog.orders-selected-detail {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  width: min(760px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  border: 1px solid #33586a;
+  border-radius: 12px;
+  background: #041c29;
+  color: inherit;
+  overflow: hidden;
+}
+dialog.orders-selected-detail[open] { display: flex; flex-direction: column; }
+.orders-selected-detail::backdrop { background: rgb(1 12 20 / 75%); }
+dialog.orders-selected-detail > header {
+  flex: none;
+  margin: 0;
+  padding: 10px 14px;
+  border-bottom: 1px solid #33586a;
+}
+.orders-selected-detail > header h2 { min-width: 0; overflow-wrap: anywhere; }
+.orders-selected-detail > header button { flex: none; min-width: 44px; min-height: 44px; }
+.orders-detail-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 12px 14px; }
+.orders-detail-body > .r7-panel { margin-bottom: 10px; }

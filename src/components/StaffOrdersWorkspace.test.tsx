@@ -16,7 +16,7 @@ vi.mock("@/components/StaffRedesignUI", () => ({
 }));
 vi.mock("@/components/GuestOrderQueue", () => ({GuestOrderQueue: () => null}));
 vi.mock("@/components/StaffPaymentsPage", () => ({StaffPaymentsPage: () => null}));
-vi.mock("@/components/OrderServiceConfirmation", () => ({OrderServiceConfirmation: () => null}));
+vi.mock("@/components/OrderServiceConfirmation", () => ({OrderServiceConfirmation: () => <button>Confirm service</button>}));
 
 it("pages through staff orders by button and swipe and resets pagination when filtered", () => {
   const orders: RedesignOrder[] = Array.from({length: 11}, (_, index) => ({
@@ -49,4 +49,17 @@ it("pages through staff orders by button and swipe and resets pagination when fi
   expect(references()).toEqual(["ORD-1", "ORD-10", "ORD-11"]);
   fireEvent.change(screen.getByRole("textbox", {name: "Search orders"}), {target: {value: ""}});
   expect(references()[0]).toBe("ORD-1");
+
+  fireEvent.click(within(pager).getByRole("button", {name: "Next"}));
+  const details = container.querySelector("dialog")!;
+  Object.assign(details, {
+    showModal: vi.fn(() => { details.open = true; }),
+    close: vi.fn(() => { details.open = false; }),
+  });
+  fireEvent.click(within(mobileList).getAllByRole("button", {name: "View Details"})[0]);
+  const dialog = screen.getByRole("dialog", {name: "Order Details — ORD-6"});
+  expect(within(dialog).getByRole("button", {name: "Confirm service"})).toBeTruthy();
+  fireEvent.click(within(dialog).getByRole("button", {name: "Close order details"}));
+  expect(details.open).toBe(false);
+  expect(references()[0]).toBe("ORD-6");
 });

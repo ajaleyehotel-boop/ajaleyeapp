@@ -3,7 +3,7 @@ import { GuestOrderQueue, RoomOrderGuest } from "@/components/GuestOrderQueue";
 import { StaffPaymentsPage } from "@/components/StaffPaymentsPage";
 import type { RemainingData } from "@/lib/staff-remaining";
 import { OrderServiceConfirmation } from "@/components/OrderServiceConfirmation";
-import { useRef, useState, type TouchEvent } from "react";
+import { useEffect, useRef, useState, type TouchEvent } from "react";
 import { serviceLocationLabel } from "@/lib/service-location-label";
 import { Search,X } from "lucide-react";
 import type { RedesignOrder } from "@/lib/staff-redesign";
@@ -20,6 +20,14 @@ export function StaffOrdersWorkspace({orders,checkout,canForwardGuestOrders=fals
  const employees=[...new Map(orders.map(o=>[o.staffId??o.staff,{key:o.staffId??o.staff,name:o.staff,id:o.staffId}])).values()];
  const base=orders.filter(o=>(!staff||(o.staffId??o.staff)===staff)&&(!location||o.outletType===location)&&(!from||orderDateKey(o.createdAt)>=from)&&(!to||orderDateKey(o.createdAt)<=to)&&`${o.reference} ${o.staff} ${o.staffId??""} ${o.location} ${o.items.map(i=>i.name).join(" ")}`.toLowerCase().includes(query.trim().toLowerCase()));
  const visible=base.filter(o=>matchesOrderFilter(o,tab));const chosen=orders.find(o=>o.id===selected);
+ const detailsRef = useRef<HTMLDialogElement>(null);
+ const hasDetails = Boolean(chosen);
+ useEffect(() => {
+  const dialog = detailsRef.current;
+  if (!dialog) return;
+  if (hasDetails && !dialog.open) dialog.showModal();
+  else if (!hasDetails && dialog.open) dialog.close();
+ }, [hasDetails]);
  const pageCount = Math.ceil(visible.length / pageSize);
  const activePage = Math.min(page, Math.max(0, pageCount - 1));
  const first = activePage * pageSize;
@@ -50,5 +58,16 @@ export function StaffOrdersWorkspace({orders,checkout,canForwardGuestOrders=fals
   <button type="button" onClick={()=>turn(-1)} disabled={activePage===0}>Previous</button>
   <span role="status">{first+1}–{first+pageOrders.length} of {visible.length}</span>
   <button type="button" onClick={()=>turn(1)} disabled={activePage+1>=pageCount}>Next</button>
- </nav>}{!visible.length&&<Empty title="No orders to display" detail={orders.length?"No orders match these status, staff and date filters.":"Orders from staff using this POS, or routed to it, will appear here."}/>}</Panel><div className="r7-metrics four"><Metric label="Recorded Orders" value={base.length}/><Metric label="Uncompleted" value={base.filter(o=>matchesOrderFilter(o,"Uncompleted")).length} tone="orange" icon="clock"/><Metric label="Pending" value={base.filter(o=>matchesOrderFilter(o,"Pending")).length} tone="blue" icon="orders"/><Metric label="Completed" value={base.filter(o=>matchesOrderFilter(o,"Completed")).length} tone="green" icon="check"/></div>{chosen&&<section className="orders-selected-detail" aria-label="Selected order details"><header><h2>Order Details — {chosen.reference}</h2><button onClick={()=>setSelected(null)} aria-label="Close order details"><X size={17}/></button></header>{chosen.guestContact&&<RoomOrderGuest contact={chosen.guestContact}/>} {chosen.awaitingForward?<p>Waiting for Reception to forward this room order.</p>:<OrderServiceConfirmation order={chosen}/>} { !chosen.awaitingForward&&!["DRAFT","VOIDED","CANCELLED"].includes(chosen.status)&&(checkout && <StaffPaymentsPage key={chosen.id} data={checkout} orderId={chosen.id} inline/>)}<OrderDetail order={chosen} readOnly/></section>}</section>;
+ </nav>}{!visible.length&&<Empty title="No orders to display" detail={orders.length?"No orders match these status, staff and date filters.":"Orders from staff using this POS, or routed to it, will appear here."}/>}</Panel><div className="r7-metrics four"><Metric label="Recorded Orders" value={base.length}/><Metric label="Uncompleted" value={base.filter(o=>matchesOrderFilter(o,"Uncompleted")).length} tone="orange" icon="clock"/><Metric label="Pending" value={base.filter(o=>matchesOrderFilter(o,"Pending")).length} tone="blue" icon="orders"/><Metric label="Completed" value={base.filter(o=>matchesOrderFilter(o,"Completed")).length} tone="green" icon="check"/></div><dialog ref={detailsRef} className="orders-selected-detail" aria-labelledby="staff-order-details-title"
+   onCancel={event=>{event.preventDefault();setSelected(null)}}>
+   {chosen&&<><header><h2 id="staff-order-details-title">Order Details — {chosen.reference}</h2>
+    <button type="button" onClick={()=>setSelected(null)} aria-label="Close order details"><X size={17}/></button>
+   </header><div className="orders-detail-body">
+    {chosen.guestContact&&<RoomOrderGuest contact={chosen.guestContact}/>}
+    {chosen.awaitingForward?<p>Waiting for Reception to forward this room order.</p>:<OrderServiceConfirmation key={chosen.id} order={chosen}/>}
+    {!chosen.awaitingForward&& !["DRAFT","VOIDED","CANCELLED"].includes(chosen.status)&&checkout&&
+     <StaffPaymentsPage key={chosen.id} data={checkout} orderId={chosen.id} inline/>}
+    <OrderDetail order={chosen} readOnly/>
+   </div></>}
+  </dialog></section>;
 }
