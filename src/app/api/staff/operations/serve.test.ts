@@ -61,6 +61,21 @@ describe("original staff service confirmation",()=>{
   expect(await (await POST(request({action:"DRINK_READY"}))).json()).toMatchObject({orderCompleted:true});
   expect(m.audit).not.toHaveBeenCalledWith({data:expect.objectContaining({action:"MARK_SERVED"})});
  });
+ it("lets Bar Services accept guest drinks without changing the kitchen ticket or marking delivery",async()=>{
+  m.context.mockResolvedValue({
+   user:{id:"bar-pos",propertyId:"hotel",staffId:"IBR-01",permissions:["pos.login"]},
+   allowed:["indoor-bar"],shift:null,
+  });
+  m.order.mockResolvedValue(order({staffId:"room-ordering-staff",originDevice:"guest-room-service",
+   items:[{destination:"KITCHEN"},{destination:"INDOOR_BAR"}]}));
+  const response=await POST(request({action:"ACCEPT_DRINKS"}));
+  expect(response.status).toBe(200);
+  expect(m.closeTickets).toHaveBeenCalledWith({
+   where:{orderId:"order",propertyId:"hotel",department:{in:["INDOOR_BAR","LOUNGE"]},status:"NEW"},
+   data:{status:"ACCEPTED",version:{increment:1}},
+  });
+  expect(m.update).not.toHaveBeenCalled();
+ });
  it("records Lounge drinks without a shift under the POS station and original server",async()=>{
   m.context.mockResolvedValue({user:{id:"lounge-pos",propertyId:"hotel",staffId:"LNG-01",permissions:["pos.login"]},shift:null});
   m.actor.mockResolvedValue(actor({user:{...actor().user,outlets:[{outletId:"outlet",outlet:{type:"LOUNGE"}}]},attribution:{verificationId:"proof-1",shiftId:null,posAccountId:"lounge-pos",posTerminal:"LNG-01",deviceId:"device"}}));

@@ -10,7 +10,7 @@ import { MenuMealChoices } from "@/components/MenuMealChoices";
 import { MenuQuantity } from "@/components/MenuQuantity";
 import styles from "./GuestRoomService.module.css";
 
-type GuestOrder = { reference: string; status: string; totalMinor: number; delivered: boolean; paid:boolean; productionTickets: { status: string }[] };
+type GuestOrder = { reference: string; status: string; totalMinor: number; delivered: boolean; paid:boolean; productionTickets: { status: string; department: string }[] };
 type OrderConfirmation = { reference: string | null; totalMinor: number };
 const assetRoot = "/guest-room-service";
 const money = (minor: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: minor % 100 ? 2 : 0 }).format(minor / 100);
@@ -45,6 +45,28 @@ function orderStatus(order: GuestOrder) {
   if (tickets.length && tickets.every(({ status }) => ["READY", "COLLECTED"].includes(status))) return "Ready for collection";
   if (tickets.some(({ status }) => status === "PREPARING")) return "Preparing";
   return "Received";
+}
+
+function OrderProgress({ order }: { order: GuestOrder }) {
+  if (["VOIDED", "CANCELLED"].includes(order.status)) return null;
+  const stages = ["NEW", "ACCEPTED", "PREPARING", "READY", "COLLECTED"];
+  const foodLabels = ["Received", "Accepted", "Preparing", "Ready", "Collected for delivery", "Delivered"];
+  const food = order.productionTickets.find(ticket => ticket.department === "KITCHEN");
+  const drinks = order.productionTickets.filter(ticket => ticket.department !== "KITCHEN");
+  const foodStage = order.delivered ? 5 : food ? stages.indexOf(food.status) : -1;
+  const drinksAccepted = drinks.length > 0 && drinks.every(ticket => ticket.status !== "NEW");
+  const drinksServed = drinks.length > 0 && drinks.every(ticket => ticket.status === "COLLECTED");
+
+  return <div>
+    {food && <section aria-label="Kitchen progress">
+      <strong>Kitchen</strong>
+      <ol>{foodLabels.map((label, index) => <li key={label} aria-current={foodStage === index ? "step" : undefined}>
+        {index === foodStage ? <strong>{label} (current)</strong> : index < foodStage ? <>{label} ✓</> : label}
+      </li>)}</ol>
+    </section>}
+    {drinks.length > 0 && <p><strong>Drinks</strong> {order.delivered ? "Delivered" : drinksServed
+      ? "Served" : drinksAccepted ? "Accepted by Bar Services" : "Awaiting Bar Services acceptance"}</p>}
+  </div>;
 }
 
 export function GuestRoomService({ roomId, qrToken, roomNumber, roomName, products, preview = false }: { roomId: string; qrToken?: string; roomNumber: string; roomName?: string | null; products: Product[]; preview?: boolean }) {
@@ -264,7 +286,7 @@ export function GuestRoomService({ roomId, qrToken, roomNumber, roomName, produc
         {!preview && stayCodeField}
         <button className={styles.gold} disabled={busy} onClick={() => void send("orders")}>{busy ? "Checking…" : orders ? "Refresh orders" : "Show my orders"}</button>
         <div className={styles.menu}>{orders?.map((order) => <article className={styles.item} key={order.reference}>
-          <div><strong>{order.reference}</strong><br /><span>{orderStatus(order)}{order.paid&&" · Paid"}</span></div>
+          <div><strong>{order.reference}</strong><br /><span>{orderStatus(order)}{order.paid&&" · Paid"}</span><OrderProgress order={order}/></div>
           <strong>{money(order.totalMinor)}</strong>
         </article>)}</div>
         {orders?.length === 0 && <p>No room service orders for this stay yet.</p>}

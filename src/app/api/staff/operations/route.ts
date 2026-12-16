@@ -9,7 +9,7 @@ import {detectOperationalDiscrepancies} from "@/lib/discrepancy-detector";
 import {canCoverServiceLocations,terminalRules} from "@/lib/staff-service-rules";
 import { trackServedIngredients } from "@/lib/ingredient-yields";
 const count=z.number().int().min(0).max(9999);
-const schema=z.object({eventId:z.string().uuid(),verificationToken:z.string().optional(),deviceId:z.string().optional(),orderId:z.string().optional(),itemId:z.string().optional(),productId:z.string().optional(),action:z.enum(["ACCEPT","PREPARE","READY","COLLECT","PRODUCTION","KITCHEN_ONLY","SERVE","DRINK_READY","NOTE","CANCEL","CORRECTION","HANDOVER"]),text:z.string().trim().max(500).optional(),received:count.optional(),prepared:count.optional(),rejected:count.optional(),extras:count.optional(),remakes:count.optional(),waste:count.optional()});
+const schema=z.object({eventId:z.string().uuid(),verificationToken:z.string().optional(),deviceId:z.string().optional(),orderId:z.string().optional(),itemId:z.string().optional(),productId:z.string().optional(),action:z.enum(["ACCEPT","PREPARE","READY","COLLECT","PRODUCTION","KITCHEN_ONLY","SERVE","DRINK_READY","ACCEPT_DRINKS","NOTE","CANCEL","CORRECTION","HANDOVER"]),text:z.string().trim().max(500).optional(),received:count.optional(),prepared:count.optional(),rejected:count.optional(),extras:count.optional(),remakes:count.optional(),waste:count.optional()});
 export async function POST(request:Request){
  const c=await getStaffContext();if(!c)return NextResponse.json({error:"Sign in at your POS."},{status:403});
  const parsed=schema.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Check the action details."},{status:400});const d=parsed.data;
@@ -29,9 +29,11 @@ export async function POST(request:Request){
   const order=await tx.order.findFirst({where:{id:d.orderId,outlet:{propertyId:c.user.propertyId}},include:{items:true,outlet:{select:{type:true}}}});if(!order)throw Error("Order unavailable");
   const assignment=actor.user.outlets.find(item=>item.outletId===order.outletId);const terminal=terminalRules[c.user.staffId as keyof typeof terminalRules];
   const serviceType=canCoverServiceLocations(actor.user)?order.outlet.type:assignment?.outlet.type;
-  if(order.staffId!==actor.user.id||!serviceType)throw Error("This order is outside your assignment");
+  const barAcceptsGuestDrinks = d.action === "ACCEPT_DRINKS" && order.originDevice === "guest-room-service"
+   && c.allowed.includes("indoor-bar") && terminal?.point !== "RECEPTION";
+  if(!barAcceptsGuestDrinks&&(order.staffId!==actor.user.id||!serviceType))throw Error("This order is outside your assignment");
   if(!terminal)throw Error("Sign in at a service station.");
-  const sharedBarAction=["BAR","LOUNGE"].includes(serviceType)&&c.allowed?.includes("indoor-bar")&&["SERVE","DRINK_READY"].includes(d.action);
+  const sharedBarAction=barAcceptsGuestDrinks || ["BAR","LOUNGE"].includes(serviceType??"")&&c.allowed?.includes("indoor-bar")&&["SERVE","DRINK_READY","ACCEPT_DRINKS"].includes(d.action);
   if(order.intendedPaymentPoint!==terminal.point&&!sharedBarAction){
    const createdHere=["SERVE","DRINK_READY"].includes(d.action)&&await tx.auditLog.findFirst({where:{
     propertyId:c.user.propertyId,entityType:"Order",entityId:order.id,action:"CREATE_ORDER",
@@ -57,6 +59,13 @@ export async function POST(request:Request){
     }
    }
    await trackServedIngredients(tx,c.user.propertyId,order.items);
+  }else if(d.action==="ACCEPT_DRINKS"){
+   if (!order.items.some(item => item.destination !== "KITCHEN")) throw Error("This order has no drinks to accept.");
+   const accepted = await tx.productionTicket.updateMany({
+    where: { orderId: order.id, propertyId: c.user.propertyId, department: { in: ["INDOOR_BAR", "LOUNGE"] }, status: "NEW" },
+    data: { status: "ACCEPTED", version: { increment: 1 } },
+   });
+   if (!accepted.count) return { ok: true, duplicate: true };
   }else if(d.action==="DRINK_READY"){
    const reception=serviceType==="HOTEL";
    const destinations=(["INDOOR_BAR","LOUNGE"] as const).filter(destination=>order.items.some(item=>item.destination===destination));

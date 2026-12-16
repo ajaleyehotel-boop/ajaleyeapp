@@ -76,7 +76,7 @@ export async function POST(request: Request) {
           where: { reservationId: stay.id, originDevice: guestOrderSource },
           orderBy: { createdAt: "desc" }, take: 20,
           select: {
-            id:true,reference:true,status:true,totalMinor:true,productionTickets:{select:{status:true}},
+            id:true,reference:true,status:true,totalMinor:true,productionTickets:{select:{status:true,department:true}},
             refunds:{select:{amountMinor:true}},
             payments:{select:{method:true,status:true,amountMinor:true,refunds:{select:{amountMinor:true}}}},
           },
