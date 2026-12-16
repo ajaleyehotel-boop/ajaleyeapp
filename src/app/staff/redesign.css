@@ -24,3 +24,16 @@
   width: 25%;
 }
 .r7-audit-table td { overflow-wrap: anywhere; }
+
+.r7-bar-primary-action { margin-bottom: 12px; }
+.r7 .r7-bar-primary-action > a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding-inline: 18px;
+}
+@media (max-width: 760px) {
+  .r7 .r7-bar-primary-action > a { width: 100%; }
+}
