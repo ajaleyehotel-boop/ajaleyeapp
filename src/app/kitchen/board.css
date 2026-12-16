@@ -31,3 +31,39 @@
 .kitchen-ticket-pagination span{font-size:.8rem;color:var(--muted)}
 .kitchen-stage-quantities{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px}
 .kitchen-quantity-adjustment summary{padding:8px 0;color:#efc35a;cursor:pointer}
+
+.kitchen-payment-card {
+  display: grid;
+  gap: 12px;
+  margin: 12px clamp(10px, 3vw, 18px);
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #062331;
+}
+.kitchen-payment-card :is(h3, p, dl, dd) { margin: 0; }
+.kitchen-payment-card dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.kitchen-payment-card dt { color: var(--muted); }
+.kitchen-payment-card dd { font-weight: 700; overflow-wrap: anywhere; }
+.kitchen-payment-card details { border-top: 1px solid var(--line); padding-top: 8px; }
+.kitchen-payment-card summary { cursor: pointer; color: var(--gold); padding-block: 6px; }
+.kitchen-payment-card form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: end;
+  padding-top: 8px;
+}
+.kitchen-payment-card label { display: grid; gap: 5px; flex: 1 1 10rem; min-width: 0; }
+.kitchen-payment-card input {
+  width: 100%;
+  min-height: 42px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #02151f;
+}

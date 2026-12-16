@@ -1,4 +1,4 @@
-import { orderBalance } from "@/lib/accounting";
+import { netOrderMinor, orderBalance } from "@/lib/accounting";
 import { serviceLocationLabel } from "@/lib/service-location-label";
 import "server-only";
 import { prisma } from "@/lib/prisma";
@@ -40,6 +40,7 @@ export type KitchenBoardTicket = {
   issueComplete: boolean;
   lastKitchenEmployee: string | null;
   roomCashBalanceMinor?: number;
+  roomPaidMinor?: number;
   roomService?: boolean;
   roomDebtRecorded?: boolean;
 };
@@ -122,15 +123,20 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
     });
     const orderedTotal = items.reduce((sum, item) => sum + item.ordered, 0);
     const issuedTotal = items.reduce((sum, item) => sum + item.issued, 0);
+    const canRecordRoomPayment = ticket.status === "COLLECTED" && ticket.order.serviceType === "ROOM_SERVICE"
+      && ticket.order.reservation?.status === "CHECKED_IN" && !ticket.order.reservation.actualCheckOutAt;
+    const roomBalance = canRecordRoomPayment ? orderBalance(ticket.order) : 0n;
     return [{
       id: ticket.id,
       orderId: ticket.orderId,
       reference: ticket.order.reference,
       stage: ticket.status,
       ...(ticket.order.serviceType === "ROOM_SERVICE" && ticket.order.reservation ? { roomService: true } : {}),
-      ...(ticket.status === "COLLECTED" && ticket.order.serviceType === "ROOM_SERVICE"
-        && ticket.order.reservation?.status === "CHECKED_IN" && !ticket.order.reservation.actualCheckOutAt
-        ? { roomCashBalanceMinor: Number(orderBalance(ticket.order)), roomDebtRecorded: Boolean(ticket.order.debt) } : {}),
+      ...(canRecordRoomPayment ? {
+        roomCashBalanceMinor: Number(roomBalance),
+        roomPaidMinor: Math.max(0, Number(netOrderMinor(ticket.order) - roomBalance)),
+        roomDebtRecorded: Boolean(ticket.order.debt),
+      } : {}),
       createdAt: ticket.order.createdAt.toISOString(),
       location: ticket.order.reservation?.room.number
         ? `Room ${ticket.order.reservation.room.number}`

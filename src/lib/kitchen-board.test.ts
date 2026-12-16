@@ -69,6 +69,19 @@ describe("dedicated Kitchen board projection", () => {
     expect(payload).not.toMatch(/price|payment|cost|minor|amount/i);
   });
 
+  it("shows the paid amount and balance for a served room-service order with debt", async () => {
+    const [row] = await mocks.findMany();
+    mocks.findMany.mockResolvedValue([{ ...row, order: {
+      ...row.order,
+      serviceType: "ROOM_SERVICE", totalMinor: 500000n, refunds: [],
+      reservation: { status: "CHECKED_IN", actualCheckOutAt: null, room: { number: "101" } },
+      payments: [{ method: "CASH", status: "RECORDED", amountMinor: 200000n, refunds: [] }],
+      debt: { orderId: row.orderId },
+    } }]);
+    const [ticket] = await getKitchenBoard("hotel-1");
+    expect(ticket).toMatchObject({ roomPaidMinor: 200000, roomCashBalanceMinor: 300000, roomDebtRecorded: true });
+  });
+
   it("shows Bar Services as the guest-facing location on Kitchen tickets", async () => {
     const [row] = await mocks.findMany();
     mocks.findMany.mockResolvedValue([{ ...row, order: { ...row.order, table: null, serviceLocation: "INDOOR_BAR" } }]);
