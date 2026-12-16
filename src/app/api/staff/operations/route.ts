@@ -3,13 +3,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff-access";
-import { isMoneyReceived } from "@/lib/accounting";
+import { orderBalance } from "@/lib/accounting";
 import {createHash} from "node:crypto";
-import {completeDrinkProduction} from "@/lib/production-service";
 import {detectOperationalDiscrepancies} from "@/lib/discrepancy-detector";
-import {terminalRules} from "@/lib/staff-service-rules";
+import {canCoverServiceLocations,terminalRules} from "@/lib/staff-service-rules";
+import { trackServedIngredients } from "@/lib/ingredient-yields";
 const count=z.number().int().min(0).max(9999);
-const schema=z.object({eventId:z.string().uuid(),verificationToken:z.string().optional(),deviceId:z.string().optional(),orderId:z.string().optional(),itemId:z.string().optional(),productId:z.string().optional(),action:z.enum(["ACCEPT","PREPARE","READY","COLLECT","PRODUCTION","KITCHEN_ONLY","SERVE","DRINK_READY","NOTE","CANCEL","CORRECTION","HANDOVER","PAYMENT_POINT"]),text:z.string().trim().max(500).optional(),received:count.optional(),prepared:count.optional(),rejected:count.optional(),extras:count.optional(),remakes:count.optional(),waste:count.optional()});
+const schema=z.object({eventId:z.string().uuid(),verificationToken:z.string().optional(),deviceId:z.string().optional(),orderId:z.string().optional(),itemId:z.string().optional(),productId:z.string().optional(),action:z.enum(["ACCEPT","PREPARE","READY","COLLECT","PRODUCTION","KITCHEN_ONLY","SERVE","DRINK_READY","NOTE","CANCEL","CORRECTION","HANDOVER"]),text:z.string().trim().max(500).optional(),received:count.optional(),prepared:count.optional(),rejected:count.optional(),extras:count.optional(),remakes:count.optional(),waste:count.optional()});
 export async function POST(request:Request){
  const c=await getStaffContext();if(!c)return NextResponse.json({error:"Sign in at your POS."},{status:403});
  const parsed=schema.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Check the action details."},{status:400});const d=parsed.data;
@@ -26,28 +26,85 @@ export async function POST(request:Request){
   const c=context;
   if(attribution.verificationId&&await tx.auditLog.findFirst({where:{propertyId:c.user.propertyId,after:{path:["verificationId"],equals:String(attribution.verificationId)}}}))throw Error("Verification already used. Verify staff again.");
   const operationHash=createHash("sha256").update(JSON.stringify({action:d.action,orderId:d.orderId??null,itemId:d.itemId??null,productId:d.productId??null,text:d.text??null,received:d.received??null,prepared:d.prepared??null,rejected:d.rejected??null,extras:d.extras??null,remakes:d.remakes??null,waste:d.waste??null})).digest("hex");const previous=await tx.auditLog.findUnique({where:{id:d.eventId}});if(previous){if(previous.userId!==actor.user.id||(previous.after as Record<string,unknown>|null)?.operationHash!==operationHash)throw Error("IDEMPOTENCY_KEY_REUSED");return{ok:true,duplicate:true}}
-  const order=await tx.order.findFirst({where:{id:d.orderId,outlet:{propertyId:c.user.propertyId}},include:{items:true}});if(!order)throw Error("Order unavailable");
+  const order=await tx.order.findFirst({where:{id:d.orderId,outlet:{propertyId:c.user.propertyId}},include:{items:true,outlet:{select:{type:true}}}});if(!order)throw Error("Order unavailable");
   const assignment=actor.user.outlets.find(item=>item.outletId===order.outletId);const terminal=terminalRules[c.user.staffId as keyof typeof terminalRules];
-  if(order.staffId!==actor.user.id||!assignment)throw Error("This order is outside your assignment");
-  if(!terminal||order.intendedPaymentPoint!==terminal.point)throw Error("Use the POS centre registered for this order.");
-  if(["COMPLETED","CANCELLED","VOIDED"].includes(order.status)&&!["NOTE","CORRECTION"].includes(d.action))throw Error("Order is closed");
-  let action=d.action as string;const description=d.text??d.action;
+  const serviceType=canCoverServiceLocations(actor.user)?order.outlet.type:assignment?.outlet.type;
+  if(order.staffId!==actor.user.id||!serviceType)throw Error("This order is outside your assignment");
+  if(!terminal)throw Error("Sign in at a service station.");
+  const sharedBarAction=["BAR","LOUNGE"].includes(serviceType)&&c.allowed?.includes("indoor-bar")&&["SERVE","DRINK_READY"].includes(d.action);
+  if(order.intendedPaymentPoint!==terminal.point&&!sharedBarAction){
+   const createdHere=["SERVE","DRINK_READY"].includes(d.action)&&await tx.auditLog.findFirst({where:{
+    propertyId:c.user.propertyId,entityType:"Order",entityId:order.id,action:"CREATE_ORDER",
+    after:{path:["posAccountId"],equals:c.user.id},
+   },select:{id:true}});
+   if(!createdHere)throw Error("Open this order at its original or assigned service station.");
+  }
+  if(["CANCELLED","VOIDED"].includes(order.status)&&!["NOTE","CORRECTION"].includes(d.action))throw Error("Order is closed");
+  if(order.status==="COMPLETED"&&!["NOTE","CORRECTION","SERVE","DRINK_READY"].includes(d.action))throw Error("Order is closed");
+  let action=d.action as string;const description=d.text??(d.action==="DRINK_READY"?"Confirmed drinks served":d.action);
+  let orderCompleted=false;
+  const drinksOnlyServed=d.action==="DRINK_READY"&&order.items.length>0&&order.items.every(item=>item.destination!=="KITCHEN");
   if(d.action==="SERVE"){
+   if(await tx.auditLog.findFirst({where:{propertyId:c.user.propertyId,entityId:order.id,action:"MARK_SERVED"},select:{id:true}}))return{ok:true,duplicate:true,orderCompleted:order.status==="COMPLETED"};
    const stages=await tx.auditLog.findMany({where:{entityId:order.id,action:{in:["KITCHEN_STAGE","DRINK_READY"]}}});
    if(order.items.some(i=>i.destination==="KITCHEN")&&!stages.some(e=>e.action==="KITCHEN_STAGE"&&e.description==="COLLECTED"))throw Error("Kitchen must record collection before service");
-   if(order.items.some(i=>i.destination!=="KITCHEN")&&!stages.some(e=>e.action==="DRINK_READY"))throw Error("Record drinks as prepared first");action="MARK_SERVED";
-   const receipts=await tx.payment.findMany({where:{orderId:order.id},include:{refunds:true}});const refunds=await tx.refund.findMany({where:{orderId:order.id}});
-   const received=receipts.filter(p=>isMoneyReceived(p.method,p.status)).reduce((s,p)=>s+Number(p.amountMinor)-p.refunds.reduce((v,r)=>v+Number(r.amountMinor),0),0);
-   if(received>=Number(order.totalMinor)-refunds.reduce((s,r)=>s+Number(r.amountMinor),0))await tx.order.update({where:{id:order.id},data:{status:"COMPLETED",completedAt:new Date()}});
+   if(order.items.some(i=>i.destination!=="KITCHEN")&&!stages.some(e=>e.action==="DRINK_READY"))throw Error("Confirm drinks were served first");action="MARK_SERVED";
+   if(order.status!=="COMPLETED"){
+    const payments=await tx.payment.findMany({where:{orderId:order.id},include:{refunds:true}});const refunds=await tx.refund.findMany({where:{orderId:order.id}});
+    if(orderBalance({totalMinor:order.totalMinor,payments,refunds})===0n){
+     await tx.order.update({where:{id:order.id},data:{status:"COMPLETED",completedAt:new Date()}});
+     orderCompleted=true;
+    }
+   }
+   await trackServedIngredients(tx,c.user.propertyId,order.items);
   }else if(d.action==="DRINK_READY"){
-   const destination=assignment.outlet.type==="BAR"?"INDOOR_BAR":assignment.outlet.type==="LOUNGE"?"LOUNGE":null;
-   if(!destination||terminal.type!==assignment.outlet.type||order.items.some(i=>i.destination!=="KITCHEN"&&i.destination!==destination))throw Error("Drinks preparation is outside your assigned service area");
-   await completeDrinkProduction(tx,{id:actor.user.id,propertyId:c.user.propertyId,stationAccountId:c.user.id,deviceId:d.deviceId},{operationId:d.eventId,orderId:order.id,department:destination});
+   const reception=serviceType==="HOTEL";
+   const destinations=(["INDOOR_BAR","LOUNGE"] as const).filter(destination=>order.items.some(item=>item.destination===destination));
+   if(!destinations.length||(!reception&&serviceType!=="BAR"&&serviceType!=="LOUNGE"))throw Error("Drinks service is outside your assigned service area");
+   const priorDrinks=await tx.auditLog.findFirst({where:{propertyId:c.user.propertyId,entityId:order.id,action:"DRINK_READY"},select:{id:true}});
+   if(priorDrinks&&!drinksOnlyServed)return{ok:true,duplicate:true};
+   const served=drinksOnlyServed&&await tx.auditLog.findFirst({
+    where:{propertyId:c.user.propertyId,entityId:order.id,action:"MARK_SERVED"},select:{id:true},
+   });
+   if(served&&order.status==="COMPLETED")return{ok:true,duplicate:true,orderCompleted:true};
+   // Serving a drink closes its service ticket. Kitchen production events are only for food.
+   await tx.productionTicket.updateMany({
+    where:{orderId:order.id,propertyId:c.user.propertyId,department:{in:destinations},status:{not:"COLLECTED"}},
+    data:{status:"COLLECTED",version:{increment:1}},
+   });
+   if(drinksOnlyServed){
+    const payments=await tx.payment.findMany({where:{orderId:order.id},include:{refunds:true}});
+    const refunds=await tx.refund.findMany({where:{orderId:order.id}});
+    if(order.status!=="COMPLETED"&&orderBalance({totalMinor:order.totalMinor,payments,refunds})===0n){
+     await tx.order.update({where:{id:order.id},data:{status:"COMPLETED",completedAt:new Date()}});
+     orderCompleted=true;
+    }
+    if(!served)await tx.auditLog.create({data:{
+     propertyId:c.user.propertyId,userId:actor.user.id,module:"Staff Orders",action:"MARK_SERVED",status:"Success",
+     entityType:"Order",entityId:order.id,description:"Drinks served",after:{terminal:c.user.staffId},
+    }});
+   }
   }else if(d.action==="CANCEL"){if(!d.text)throw Error("A cancellation reason is required");action="REQUEST_CANCELLATION";
-  }else if(["CORRECTION","HANDOVER","PAYMENT_POINT"].includes(d.action)){if(!d.text)throw Error("Enter the reason and requested change");action=`REQUEST_${d.action}`;
+  }else if(["CORRECTION","HANDOVER"].includes(d.action)){if(!d.text)throw Error("Enter the reason and requested change");action=`REQUEST_${d.action}`;
   }else if(d.action==="NOTE"&&!d.text)throw Error("Enter a note");
   await tx.auditLog.create({data:{id:d.eventId,propertyId:c.user.propertyId,userId:actor.user.id,module:"Staff Orders",action,status:action.startsWith("REQUEST_")?"Pending":"Success",entityType:"Order",entityId:order.id,description,after:{operationHash,action:d.action,text:d.text??null,received:d.received??null,prepared:d.prepared??null,rejected:d.rejected??null,extras:d.extras??null,remakes:d.remakes??null,waste:d.waste??null,itemId:d.itemId??null,...attribution,shiftId:null,terminal:c.user.staffId}}});
   if(action.startsWith("REQUEST_"))await tx.notification.create({data:{propertyId:c.user.propertyId,outletId:order.outletId,type:"APPROVAL",title:`${action.replaceAll("_"," ")}: ${order.reference}`,body:`${actor.user.name}: ${d.text}`,entityType:"OrderException",entityId:order.id}});
-  return{ok:true};
- },{isolationLevel:"Serializable"});if(["PRODUCTION","KITCHEN_ONLY","READY","COLLECT","DRINK_READY","SERVE","CANCEL"].includes(d.action))await detectOperationalDiscrepancies(c.user.propertyId).catch(()=>undefined);return NextResponse.json(result)}catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Action could not be saved"},{status:400})}
+  return{ok:true,orderCompleted};
+ },{isolationLevel:"Serializable"});if(["PRODUCTION","KITCHEN_ONLY","READY","COLLECT","DRINK_READY","SERVE","CANCEL"].includes(d.action))await detectOperationalDiscrepancies(c.user.propertyId).catch(()=>undefined);return NextResponse.json(result)}catch(error){
+  const message=error instanceof Error?error.message:"";
+  if(message.includes("production event POS station mismatch")){
+   return NextResponse.json({error:"Drinks could not be confirmed at this station. Ask a manager to check the station setup."},{status:409});
+  }
+  if(message==="PRODUCTION_TICKET_CHANGED"||(error&&typeof error==="object"&&"code" in error&&error.code==="P2034")){
+   return NextResponse.json({error:"The order changed. Refresh and verify again."},{status:409});
+  }
+  const expectedMessages=new Set([
+   "Verification already used. Verify staff again.", "Order unavailable", "This order is outside your assignment",
+   "Sign in at a service station.", "Open this order at its original or assigned service station.", "Order is closed",
+   "Kitchen must record collection before service", "Confirm drinks were served first",
+   "Drinks service is outside your assigned service area", "A cancellation reason is required",
+   "Enter the reason and requested change", "Enter a note",
+  ]);
+  return NextResponse.json({error:expectedMessages.has(message)?message:"The action could not be saved. Refresh and try again."},{status:400});
+ }
 }

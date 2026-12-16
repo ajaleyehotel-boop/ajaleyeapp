@@ -6,7 +6,37 @@ import { operation } from "@/components/StaffRedesignUI";
 import type { RedesignOrder } from "@/lib/staff-redesign";
 import {canRecordService,productionServiceLabel} from "@/lib/staff-order-view";
 export function OrderServiceConfirmation({order}:{order:RedesignOrder}){
- const router=useRouter();const[open,setOpen]=useState(false);const[message,setMessage]=useState("");const[busy,setBusy]=useState(false);
- const serviceAllowed=canRecordService(order);
- return <div className="order-service-confirmation"><p role="status"><strong>Kitchen:</strong> {productionServiceLabel(order)}</p><button disabled={busy||!serviceAllowed} title={!serviceAllowed&&!order.served?"Kitchen must mark the order collected before service can be recorded.":undefined} onClick={()=>{setOpen(!open);setMessage("")}}>Mark Served — Verify Original Staff</button>{!serviceAllowed&&!order.served&&!['COMPLETED','CANCELLED','VOIDED'].includes(order.status)&&<p>Waiting for Kitchen collection. This order will update automatically when Kitchen records it.</p>}{open&&<StaffServiceVerification purpose="ORDER" onVerified={async proof=>{setBusy(true);setMessage("");try{await operation({action:"SERVE",orderId:order.id,verificationToken:proof.token,deviceId:proof.deviceId});setOpen(false);setMessage("Service recorded. The order completes automatically when fully paid.");router.refresh()}catch(e){setMessage(e instanceof Error?e.message:"Service could not be recorded.")}finally{setBusy(false)}}}/>}{message&&<p role="status">{message}</p>}<p>Record payment in POS & Payments using the original ordering staff credentials.</p></div>;
+ const router=useRouter();const[open,setOpen]=useState<"SERVE"|"DRINK_READY"|null>(null);const[message,setMessage]=useState("");const[busy,setBusy]=useState(false);
+ const drinksOnly=order.items.length>0&&order.items.every(item=>item.destination!=="KITCHEN");
+ const serviceAllowed=!drinksOnly&&canRecordService(order);
+ const finishPaidDrinks=drinksOnly&&order.served&&order.paymentStatus==="Paid"&&
+   !["DRAFT","CANCELLED","VOIDED","COMPLETED"].includes(order.status);
+ const roomService=order.device==="guest-room-service";
+ const active=!order.served&&!["DRAFT","CANCELLED","VOIDED"].includes(order.status);
+ const drinksPending=active&&order.items.some(item=>item.destination!=="KITCHEN")&&(drinksOnly||!order.history.some(event=>event.action==="DRINK_READY"));
+ const selectAction=(action: "SERVE"|"DRINK_READY")=>{setOpen(open===action?null:action);setMessage("");};
+ return <div className="order-service-confirmation">
+   <p role="status"><strong>Service</strong> {order.served ? (roomService ? "Delivered" : "Served")
+     : serviceAllowed ? (roomService ? "Ready for room delivery" : "Ready to serve")
+     : drinksPending && !order.items.some(item=>item.destination==="KITCHEN") ? "Drinks awaiting service"
+     : productionServiceLabel(order)}</p>
+   {(drinksPending||finishPaidDrinks)&&<button type="button" className={drinksOnly?"r7-gold":undefined} disabled={busy}
+     onClick={()=>selectAction("DRINK_READY")}>{finishPaidDrinks?"Complete Paid Order":drinksOnly&&order.paymentStatus==="Paid"?"Confirm Drinks Served & Complete":"Confirm Drinks Served"}</button>}
+   {serviceAllowed&&<button type="button" className="r7-gold" disabled={busy} onClick={()=>selectAction("SERVE")}>{order.paymentStatus==="Paid"?"Mark Served & Complete Order":"Mark Served"}</button>}
+   {open&&<StaffServiceVerification key={open} purpose="ORDER" submitLabel={"Verify and confirm service"} onVerified={async proof=>{
+     setBusy(true);
+     setMessage("");
+     try {
+       const result=await operation({action:open,orderId:order.id,verificationToken:proof.token,deviceId:proof.deviceId});
+       setOpen(null);
+       setMessage(result.orderCompleted?"Order completed.":open==="DRINK_READY"?(drinksOnly?"Drinks served. Record payment to complete the order.":"Drinks served."):"Service recorded. Record payment to complete the order.");
+       router.refresh();
+     } catch(e) {
+       setMessage(e instanceof Error?e.message:"Service could not be recorded.");
+     } finally {
+       setBusy(false);
+     }
+   }}/>}
+   {message&&<p role="status">{message}</p>}
+ </div>;
 }

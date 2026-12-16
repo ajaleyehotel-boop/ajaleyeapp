@@ -1,0 +1,22 @@
+{
+  "id": "/manager/",
+  "name": "Ajaleye Manager",
+  "short_name": "Ajaleye Manager",
+  "start_url": "/manager/dashboard",
+  "scope": "/manager/",
+  "display": "standalone",
+  "background_color": "#12302d",
+  "theme_color": "#12302d",
+  "icons": [
+    {
+      "src": "/ajaleye/portal-icons/manager-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/ajaleye/portal-icons/manager-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

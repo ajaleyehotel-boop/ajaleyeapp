@@ -11,7 +11,7 @@ const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).d
 const noStore={"Cache-Control":"private, no-store"};
 
 export async function GET(){try{
- const account=await requireManagerOperationalAccess();
+ const account=await requireManagerOperationalAccess("manager");
  const [tasks,staff,orders,production,laundry,reservations,halls,rooms]=await Promise.all([
   prisma.operationalTask.findMany({
    where:{propertyId:account.propertyId},orderBy:[{status:"asc"},{dueAt:"asc"},{createdAt:"desc"}],take:100,
@@ -30,7 +30,7 @@ export async function GET(){try{
  }catch(error){return NextResponse.json({error:"Task workspace is unavailable."},{status:authorizationStatus(error)??500,headers:noStore})}}
 
 export async function POST(request:Request){try{
- const account=await requireManagerOperationalAccess();const parsed=base.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Check the task details."},{status:400,headers:noStore});const body=parsed.data;assertManagerTaskPermission(account,body.action);if(body.action==="CREATE"&&body.priority&&body.priority!=="NORMAL")assertManagerTaskPermission(account,"PRIORITY");if(body.action==="CREATE"&&body.dueAt)assertManagerTaskPermission(account,"DUE");
+ const account=await requireManagerOperationalAccess("manager");const parsed=base.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Check the task details."},{status:400,headers:noStore});const body=parsed.data;assertManagerTaskPermission(account,body.action);if(body.action==="CREATE"&&body.priority&&body.priority!=="NORMAL")assertManagerTaskPermission(account,"PRIORITY");if(body.action==="CREATE"&&body.dueAt)assertManagerTaskPermission(account,"DUE");
  const payloadHash=hash(body);
  const result=await prisma.$transaction(async tx=>{
   const retry=await tx.operationalTaskEvent.findFirst({
@@ -48,6 +48,7 @@ export async function POST(request:Request){try{
    const task=await tx.operationalTask.create({data:{propertyId:account.propertyId,type:body.type,status:body.assignedToId?"ASSIGNED":"OPEN",title:body.title,note:body.note,serviceArea:body.serviceArea,assignedDepartment:body.assignedDepartment||null,assignedToId:body.assignedToId||null,createdById:account.id,priority:body.priority??"NORMAL",dueAt:body.dueAt?new Date(body.dueAt):null,orderId:body.orderId,orderItemId:body.orderItemId,reservationId:body.reservationId,laundryOrderId:body.laundryOrderId,hallBookingId:body.hallBookingId,roomId:body.roomId}});
    await tx.operationalTaskEvent.create({data:{taskId:task.id,actorId:account.id,action:"ASSIGNED",toStatus:task.status,note:body.note,idempotencyKey:body.idempotencyKey,payloadHash}});
    if(body.assignedToId)await safeNotice(tx,account.propertyId,body.assignedToId,task.id,"Operational task assigned",`Task ${task.id.slice(-8).toUpperCase()} requires acknowledgement.`);
+   await tx.auditLog.create({data:{propertyId:account.propertyId,userId:account.id,module:"Operational Tasks",action:"CREATE_TASK",status:"Success",entityType:"OperationalTask",entityId:task.id,description:`Created task ${task.title}`,after:{status:task.status}}});
    return tx.operationalTask.findUniqueOrThrow({where:{id:task.id},include:{assignedTo:{select:{id:true,name:true,staffId:true}},createdBy:{select:{id:true,name:true}},events:{orderBy:{createdAt:"asc"},include:{actor:{select:{name:true}}}}}});
   }
   if(body.action==="SERVICE_HANDOVER"){
@@ -71,6 +72,7 @@ export async function POST(request:Request){try{
   const updated=await tx.operationalTask.findUniqueOrThrow({where:{id:task.id}});
   await tx.operationalTaskEvent.create({data:{taskId:task.id,actorId:account.id,action,fromStatus:task.status,toStatus:updated.status,note,idempotencyKey:body.idempotencyKey,payloadHash}});
   if(updated.assignedToId)await safeNotice(tx,account.propertyId,updated.assignedToId,updated.id,"Operational task updated",`Task ${updated.id.slice(-8).toUpperCase()} has an operational update.`);
+  await tx.auditLog.create({data:{propertyId:account.propertyId,userId:account.id,module:"Operational Tasks",action,status:"Success",entityType:"OperationalTask",entityId:task.id,description:`Updated task ${task.title}`,before:{status:task.status},after:{status:updated.status}}});
   return tx.operationalTask.findUniqueOrThrow({where:{id:task.id},include:{assignedTo:{select:{id:true,name:true,staffId:true}},createdBy:{select:{id:true,name:true}},events:{orderBy:{createdAt:"asc"},include:{actor:{select:{name:true}}}}}});
  },{isolationLevel:"Serializable"});
  return NextResponse.json({task:"type" in result&&"title" in result?safeTaskProjection(result as never):undefined,serviceAssignment:"receivingEmployeeId" in result?{id:result.id,status:result.status}:undefined},{headers:noStore});

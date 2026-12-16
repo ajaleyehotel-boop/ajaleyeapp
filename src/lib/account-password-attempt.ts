@@ -1,6 +1,6 @@
 import "server-only";
 import { Prisma } from "@prisma/client";
-import { compare } from "bcryptjs";
+import { compareAccountPassword } from "@/lib/account-password-hash";
 import { prisma } from "@/lib/prisma";
 
 type PasswordAttemptResult = { status: "VALID" | "INVALID" | "LOCKED" };
@@ -18,7 +18,7 @@ export async function verifyAccountPasswordAttempt(userId: string, password: str
     if (!row?.active) return { status: "INVALID" };
     const now = new Date();
     if (row.lockedUntil && row.lockedUntil > now) return { status: "LOCKED" };
-    const valid = password.length >= minimumLength && !!row.passwordHash && await compare(password, row.passwordHash);
+    const valid = password.length >= minimumLength && !!row.passwordHash && await compareAccountPassword(password, row.passwordHash);
     if (!valid) {
       const failures = (row.lockedUntil && row.lockedUntil <= now ? 0 : row.failedLogins) + 1;
       const locked = failures >= 5;

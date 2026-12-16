@@ -19,7 +19,8 @@ export type KitchenContext = {
 };
 
 export const getKitchenContext = cache(async (): Promise<KitchenContext | null> => {
-  const session = await auth();
+  const session = await auth("kitchen");
+  if((session as {accountCheckUnavailable?:boolean}|null)?.accountCheckUnavailable)throw Error("ACCOUNT_CHECK_UNAVAILABLE");
   const userId = (session?.user as { id?: string } | undefined)?.id;
   if (!userId || userId === "local-owner") return null;
   const user = await prisma.user.findUnique({

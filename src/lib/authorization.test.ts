@@ -2,7 +2,7 @@ import {beforeEach,describe,expect,it,vi} from "vitest";
 
 const mocks=vi.hoisted(()=>({auth:vi.fn(),findUnique:vi.fn(),findFirst:vi.fn()}));
 vi.mock("server-only",()=>({}));
-vi.mock("../../auth",()=>({auth:mocks.auth}));
+vi.mock("../../auth",()=>({auth:mocks.auth,managementPortal:async()=>"owner"}));
 vi.mock("@/lib/prisma",()=>({prisma:{user:{findUnique:mocks.findUnique,findFirst:mocks.findFirst}}}));
 import {AuthorizationError,assertPropertyOwnership,isPosCentreAccount,requireActiveAccount,requireCashHandoverManager,requireManagerOperationalAccess,requireOwnerFinancialAccess} from "./authorization";
 

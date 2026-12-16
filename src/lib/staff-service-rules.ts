@@ -1,12 +1,30 @@
-export const serviceRules={ORDER:{section:"new",permission:"order.create"},KITCHEN:{section:"kitchen",permission:"kitchen.record_production"},RECEPTION:{section:"reception",permission:"reservation.manage"},LAUNDRY:{section:"laundry",permission:"laundry.manage"},HALL:{section:"hall",permission:"hall.manage"},PAYMENT:{section:"pos",permission:"payment"},PERSONAL:{section:"profile",permission:"personal"},TASK:{section:"home",permission:"task.execute"}} as const;
+export const serviceRules={ORDER:{section:"new",permission:"order.create"},KITCHEN:{section:"kitchen",permission:"kitchen.record_production"},RECEPTION:{section:"reception",permission:"reservation.manage"},LAUNDRY:{section:"laundry",permission:"laundry.manage"},HALL:{section:"hall",permission:"hall.manage"},CAR_WASH:{section:"car-wash",permission:"car-wash.manage"},PAYMENT:{section:"pos",permission:"payment"},PERSONAL:{section:"profile",permission:"personal"},TASK:{section:"home",permission:"task.execute"}} as const;
 export type ServicePurpose=keyof typeof serviceRules;
 export type ServiceOutletAssignment={outletId:string;outlet:{type:string}};
+type ServiceEmployee = { role: string; permissions: string[] };
+
+export const restrictedStationPermissions = ["pos.login", "kitchen.station", "car-wash.station", "kitchen.record_production"];
+
+export function canCoverServiceLocations(employee: ServiceEmployee) {
+ return employee.role === "STAFF" && !employee.permissions.some(permission => restrictedStationPermissions.includes(permission));
+}
+
+export function staffMayPerformService(employee: ServiceEmployee, purpose: ServicePurpose, terminalId?: string | null) {
+ if (!["STAFF", "MANAGER"].includes(employee.role) || employee.permissions.some(permission =>
+  ["pos.login", "kitchen.station", "car-wash.station"].includes(permission))) return false;
+ if (employee.permissions.includes("kitchen.record_production") && !["PERSONAL", "TASK"].includes(purpose)) return false;
+ if (canCoverServiceLocations(employee) && purpose === "CAR_WASH" && terminalId === "CWS-01") return true;
+ if (canCoverServiceLocations(employee) && ["ORDER", "RECEPTION", "LAUNDRY", "HALL", "PAYMENT"].includes(purpose)) {
+  return purpose !== "PAYMENT" || !!terminalRules[terminalId as keyof typeof terminalRules];
+ }
+ return hasServicePermission(employee.permissions, purpose, terminalId);
+}
 export const hasServicePermission=(permissions:string[],purpose:ServicePurpose,terminalId?:string|null)=>{
  if(purpose==="PERSONAL")return true;
  if(purpose==="KITCHEN")return false;
  if(purpose==="PAYMENT"){
   const terminal=terminalRules[terminalId as keyof typeof terminalRules];
-  return !!terminal&&permissions.some(permission=>permission==="*"||permission==="order.create"||permission===terminal.permission);
+  return !!terminal&&permissions.some(permission=>permission==="*"||permission==="order.create"||permission===terminal.permission||(terminal.point!=="RECEPTION"&&["payment.indoor_bar","payment.lounge"].includes(permission)));
  }
  return permissions.some(permission=>permission==="*"||permission===serviceRules[purpose].permission);
 };

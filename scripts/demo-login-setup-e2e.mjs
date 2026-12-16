@@ -1,7 +1,7 @@
 // Disposable local browser QA only; never uses the hosted hotel database.
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { randomBytes, createHash } from 'node:crypto';
+import { randomBytes, randomInt, createHash } from 'node:crypto';
 import { resolve } from 'node:path';
 const require = createRequire(import.meta.url);
 const { chromium } = require('../.tmp/browser-tools/node_modules/playwright');
@@ -58,7 +58,7 @@ try {
   await login(manager,'manager',managerEmail,issued.temporaryPassword,false);
   await manager.goto(new URL('/manager/dashboard',base).href,{waitUntil:'networkidle'});
   assert(new URL(manager.url()).pathname === '/manager/login','Initial manager password cannot open the portal');
-  const managerPassword = `Qa!${randomBytes(18).toString('base64url')}2aA`; secrets.push(managerPassword);
+  const managerPassword = String(randomInt(1_000_000)).padStart(6, '0'); secrets.push(managerPassword);
   await change(manager,'manager',managerEmail,issued.temporaryPassword,managerPassword);
   assert(new URL(manager.url()).pathname === '/account-password','Password setup does not create a signed-in session');
   await login(manager,'manager',managerEmail,managerPassword);
@@ -76,14 +76,14 @@ try {
   const pos = await page();
   await login(pos,'staff','LNG-01',station.temporaryPassword,false);
   assert(new URL(pos.url()).pathname === '/staff/login','Initial POS password cannot open the station');
-  const stationPassword = `Qa!${randomBytes(18).toString('base64url')}3aA`; secrets.push(stationPassword);
+  const stationPassword = String(randomInt(10_000)).padStart(4, '0'); secrets.push(stationPassword);
   await change(pos,'staff','LNG-01',station.temporaryPassword,stationPassword);
   await login(pos,'staff','LNG-01',stationPassword);
   assert(new URL(pos.url()).pathname === '/staff/home','POS signs in after its initial password is replaced');
   const managerRow = await db.user.findUnique({where:{id:issued.account.id}});
   const token = randomBytes(32).toString('base64url'); secrets.push(token);
   await db.accountPasswordResetToken.create({data:{userId:managerRow.id,passwordVersion:managerRow.passwordVersion,tokenHash:createHash('sha256').update(token).digest('hex'),expiresAt:new Date(Date.now()+60000),deliveryStatus:'SENT'}});
-  const recoveredPassword = `Qa!${randomBytes(18).toString('base64url')}4aA`; secrets.push(recoveredPassword);
+  const recoveredPassword = String(randomInt(1_000_000)).padStart(6, '0'); secrets.push(recoveredPassword);
   await manager.goto(new URL(`/account-password-reset#token=${token}`,base).href,{waitUntil:'networkidle'});
   assert(!manager.url().includes(token),'Email reset token is removed from the address bar');
   await manager.getByLabel('New password',{exact:true}).fill(recoveredPassword);

@@ -3,7 +3,7 @@ import { auth } from "../../auth";
 import { prisma } from "@/lib/prisma";
 
 export async function getStaffOrders() {
-  const session = await auth();
+  const session = await auth("staff");
   const id = (session?.user as { id?: string } | undefined)?.id;
   if (!id || id === "local-owner") return null;
   const user = await prisma.user.findUnique({ where: { id }, select: { id: true, name: true, staffId: true, role: true, active: true, permissions: true, outlets: { select: { outlet: { select: { id: true, name: true } } } }, shifts: { where: { endedAt: null }, orderBy: { startedAt: "desc" }, take: 1, select: { id: true, duty: true, terminalId: true, startedAt: true } } } });

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { KeyRound, Mail, ShieldCheck } from "lucide-react";
 import { LockCard } from "@/components/StaffRemainingShared";
+import styles from "./StaffPinResetPage.module.css";
 
 export function StaffPinResetPage({ showLockCard = true }: { showLockCard?: boolean }) {
   const [staffId, setStaffId] = useState("");
@@ -16,5 +17,34 @@ export function StaffPinResetPage({ showLockCard = true }: { showLockCard?: bool
     } catch { setError(true); setMessage("The reset request could not reach the server. Check the connection and try again."); }
     finally { setBusy(false); }
   }
-  return <div className="st8"><section className="r7-panel"><header><KeyRound/><div><h2>Email a Staff PIN Reset</h2><p>This does not reveal, replace, or sign in as the employee. It sends a private one-time link to the email already registered for that Staff ID.</p></div></header><form className="st8-form" onSubmit={event => void submit(event)}><label>Staff ID<input required minLength={2} maxLength={80} autoComplete="off" value={staffId} onChange={event => setStaffId(event.target.value.toUpperCase())} placeholder="e.g. TUNAD"/></label><button className="r7-gold" disabled={busy}>{busy ? "Sending…" : <><Mail size={18}/> Send Private Reset Link</>}</button>{message && <p className={error ? "r7-notice st8-danger" : "r7-notice"} role="status">{message}</p>}</form></section><section className="r7-panel"><header><ShieldCheck/><div><h2>How staff PINs work</h2><p>The link expires after 15 minutes and works once. The employee creates exactly four digits on their own device. The PIN is requested again for every protected hotel action and never signs the employee in.</p></div></header><p className="st8-muted">Do not ask staff to share their PIN. Owner, manager and shared station passwords remain separate and must stay strong.</p></section>{showLockCard&&<LockCard/>}</div>;
+  return <div className={styles.layout}>
+    <section className={styles.card} aria-labelledby="pin-reset-title">
+      <header className={styles.heading}>
+        <span className={styles.icon}><KeyRound size={23} aria-hidden="true"/></span>
+        <div><h2 id="pin-reset-title">Request a PIN reset</h2><p>Send a private reset link to the employee’s registered email.</p></div>
+      </header>
+      <form className={styles.form} onSubmit={event => void submit(event)} aria-busy={busy}>
+        <label htmlFor="pin-reset-staff-id">Staff ID</label>
+        <input id="pin-reset-staff-id" name="staffId" required minLength={2} maxLength={80} autoComplete="off"
+          autoCapitalize="characters" spellCheck={false} value={staffId}
+          onChange={event => setStaffId(event.target.value.toUpperCase())} placeholder="e.g. TUNAD"/>
+        <button type="submit" disabled={busy || staffId.trim().length < 2}>
+          <Mail size={18} aria-hidden="true"/> {busy ? "Sending…" : "Send Reset Link"}
+        </button>
+        {message && <p className={error ? styles.error : styles.success} role={error ? "alert" : "status"}>{message}</p>}
+      </form>
+    </section>
+    <aside className={`${styles.card} ${styles.help}`} aria-labelledby="pin-reset-help">
+      <header className={styles.heading}>
+        <span className={styles.icon}><ShieldCheck size={23} aria-hidden="true"/></span>
+        <h2 id="pin-reset-help">What happens next</h2>
+      </header>
+      <ol>
+        <li>The employee opens the link from their email within 15 minutes.</li>
+        <li>They set a new four-digit PIN on their own device.</li>
+        <li>They use their Staff ID and new PIN to verify protected actions.</li>
+      </ol>
+    </aside>
+    {showLockCard && <div className={styles.station}><LockCard/></div>}
+  </div>;
 }

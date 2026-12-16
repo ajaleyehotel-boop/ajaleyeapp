@@ -9,16 +9,19 @@ const mocks = vi.hoisted(() => ({
   createUser: vi.fn(),
   audit: vi.fn(),
   deliver: vi.fn(),
+  update: vi.fn(),
+  revokeTokens: vi.fn(),
 }));
 
 vi.mock("@/lib/authorization", () => ({ requireManagerOperationalAccess: mocks.authorize, authorizationStatus: () => undefined }));
 vi.mock("@/lib/staff-pin-reset", () => ({ deliverStaffPinLink: mocks.deliver }));
+vi.mock("@/lib/staff-pin-email", () => ({ staffPinEmailIsConfigured: () => false }));
 vi.mock("@/lib/prisma", () => ({ prisma: {
   outlet: { findFirst: mocks.outlet, findMany: vi.fn() },
   $transaction: mocks.transaction,
 } }));
 
-import { POST } from "./route";
+import { DELETE, POST } from "./route";
 
 const request = (overrides: Record<string, unknown> = {}) => new Request("http://localhost/api/staff-administration", {
   method: "POST",
@@ -36,10 +39,13 @@ describe("name-based Staff ID registration", () => {
     mocks.audit.mockResolvedValue({});
     mocks.transaction.mockImplementation(async callback => callback({
       $executeRaw: mocks.lock,
-      user: { findMany: mocks.existing, create: mocks.createUser },
+      user: { findMany: mocks.existing, create: mocks.createUser, updateMany: mocks.update },
+      staffPinResetToken: { updateMany: mocks.revokeTokens },
+      accountPasswordResetToken: { updateMany: mocks.revokeTokens },
       auditLog: { create: mocks.audit },
     }));
     mocks.deliver.mockResolvedValue("reset-1");
+    mocks.update.mockResolvedValue({ count: 1 });
   });
 
   it("derives a letters-only Staff ID of at most five characters and reports the actual ID", async () => {
@@ -66,5 +72,46 @@ describe("name-based Staff ID registration", () => {
     expect(response.status).toBe(409);
     expect(mocks.createUser).not.toHaveBeenCalled();
     expect(mocks.deliver).not.toHaveBeenCalled();
+  });
+  it("rejects a reserved owner address on employee registration", async () => {
+    expect((await POST(request({ email: "emini_akin@yahoo.com" }))).status).toBe(409);
+    expect(mocks.createUser).not.toHaveBeenCalled();
+  });
+  it("reports an employee saved separately from a failed email", async () => {
+    mocks.deliver.mockRejectedValueOnce(new Error("SMTP unavailable"));
+    const response = await POST(request());
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ staff: { staffId: "TUNAD" }, emailSent: false });
+  });
+  it("combines reception, room service and bar duties under one employee PIN", async () => {
+    mocks.outlet.mockResolvedValueOnce({id:"hotel",type:"HOTEL"}).mockResolvedValueOnce({id:"bar",type:"BAR"});
+    const response=await POST(request({assignments:[
+      {outletId:"hotel",duty:"RECEPTION"},{outletId:"hotel",duty:"ROOM_SERVICE"},{outletId:"bar",duty:"INDOOR_BAR_POS"},
+    ]}));
+    expect(response.status).toBe(201);
+    expect(mocks.createUser).toHaveBeenCalledOnce();
+    expect(mocks.deliver).toHaveBeenCalledOnce();
+    expect(mocks.createUser).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({
+      permissions:expect.arrayContaining(["reservation.manage","order.create","payment.indoor_bar"]),
+      outlets:{create:[{outletId:"hotel"},{outletId:"bar"}]},
+    })}));
+  });
+  it("rejects adding kitchen to a multifunction employee registration", async () => {
+    const response=await POST(request({assignments:[
+      {outletId:"restaurant-1",duty:"KITCHEN"},{outletId:"hotel",duty:"ROOM_SERVICE"},
+    ]}));
+    expect(response.status).toBe(400);
+    expect(mocks.createUser).not.toHaveBeenCalled();
+  });
+  it("lets a manager revoke only an active employee and invalidates credentials and links", async () => {
+    const response = await DELETE(new Request("http://localhost/api/staff-administration", {
+      method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ userId: "employee-1" }),
+    }));
+    expect(response.status).toBe(200);
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: "employee-1", propertyId: "hotel-1", role: "STAFF", active: true, NOT: { permissions: { hasSome: ["pos.login", "kitchen.station", "car-wash.station"] } } }),
+      data: expect.objectContaining({ active: false, transactionPinHash: null, transactionPinVersion: { increment: 1 }, passwordVersion: { increment: 1 } }),
+    }));
+    expect(mocks.revokeTokens).toHaveBeenCalledTimes(2);
   });
 });

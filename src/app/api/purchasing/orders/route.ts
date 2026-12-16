@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { authorizationStatus, requireOwnerFinancialAccess } from "@/lib/authorization";
+import { isCartonUnit, sharedInventoryStores } from "@/lib/stock-units";
 
 const orderSchema = z.object({
   idempotencyKey: z.string().uuid(), outletId: z.string().min(1), supplierId: z.string().min(1),
@@ -15,12 +16,12 @@ export async function GET() {
   try {
     const owner = await requireOwnerFinancialAccess();
     const [outlets, suppliers, products, orders] = await Promise.all([
-      prisma.outlet.findMany({ where: { propertyId: owner.propertyId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+      prisma.outlet.findMany({ where: { propertyId: owner.propertyId }, select: { id: true, name: true, type: true, code: true }, orderBy: { id: "asc" } }),
       prisma.supplier.findMany({ where: { propertyId: owner.propertyId, active: true }, select: { id: true, name: true, email: true, phone: true }, orderBy: { name: "asc" } }),
       prisma.product.findMany({ where: { propertyId: owner.propertyId, active: true }, select: { id: true, name: true, category: true }, orderBy: { name: "asc" } }),
       prisma.purchaseOrder.findMany({ where: { propertyId: owner.propertyId }, take: 10, orderBy: { createdAt: "desc" }, select: { id: true, reference: true, status: true, totalMinor: true, createdAt: true, supplier: { select: { name: true } }, outlet: { select: { name: true } }, _count: { select: { items: true } } } }),
     ]);
-    return NextResponse.json({ connected: true, staff: { id: owner.id, name: owner.name }, outlets, suppliers, products, orders: orders.map(order => ({ ...order, totalMinor: Number(order.totalMinor) })) }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ connected: true, staff: { id: owner.id, name: owner.name }, outlets: sharedInventoryStores(outlets), suppliers, products, orders: orders.map(order => ({ ...order, totalMinor: Number(order.totalMinor) })) }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const status = authorizationStatus(error);
     if (status) return NextResponse.json({ error: status === 401 ? "Unauthorized" : "Forbidden" }, { status });
@@ -39,12 +40,16 @@ export async function POST(request: Request) {
     if (prior) return NextResponse.json({ ...prior, duplicate: true });
     const data = parsed.data;
     const result = await prisma.$transaction(async tx => {
-      const [outlet, supplier, products] = await Promise.all([
-        tx.outlet.findFirst({ where: { id: data.outletId, propertyId: owner.propertyId } }),
+      const [outlets, supplier, products] = await Promise.all([
+        tx.outlet.findMany({ where: { propertyId: owner.propertyId }, select: { id: true, type: true, code: true }, orderBy: { id: "asc" } }),
         tx.supplier.findFirst({ where: { id: data.supplierId, propertyId: owner.propertyId, active: true } }),
-        tx.product.findMany({ where: { propertyId: owner.propertyId, id: { in: data.items.map(item => item.productId) } }, select: { id: true } }),
+        tx.product.findMany({ where: { propertyId: owner.propertyId, id: { in: data.items.map(item => item.productId) } }, select: { id: true, productionClass: true } }),
       ]);
+      const outlet = sharedInventoryStores(outlets).find(item=>item.id===data.outletId);
       if (!outlet || !supplier || products.length !== new Set(data.items.map(item => item.productId)).size) throw new Error("INVALID_REFERENCE");
+      const productTypes = new Map(products.map(item=>[item.id,item.productionClass]));
+      if(data.items.some(item=>isCartonUnit(item.purchaseUnit)&&productTypes.get(item.productId)!=="DRINK"))throw new Error("INVALID_CARTON");
+      if(outlet.type==="BAR"&&data.items.some(item=>productTypes.get(item.productId)!=="DRINK"))throw new Error("INVALID_BAR");
       const total = data.items.reduce((sum, item) => sum + Math.round(item.estimatedUnitCostMinor * item.quantity), 0);
       const reference = `PO-${new Date().getFullYear()}-${randomUUID().slice(0, 6).toUpperCase()}`;
       const status = data.action === "submit" ? "PENDING_APPROVAL" : "DRAFT";
@@ -54,5 +59,10 @@ export async function POST(request: Request) {
       return order;
     }, { isolationLevel: "Serializable" });
     return NextResponse.json(result, { status: 201, headers: { "Cache-Control": "private, no-store" } });
-  } catch { return NextResponse.json({ error: "The purchase order could not be saved. No purchasing record was created." }, { status: 500 }); }
+  } catch (error) {
+    const message=error instanceof Error?error.message:"";
+    if(message==="INVALID_CARTON")return NextResponse.json({error:"Cartons are for drink purchases only."},{status:400});
+    if(message==="INVALID_BAR")return NextResponse.json({error:"The shared Bar inventory accepts drinks only."},{status:400});
+    return NextResponse.json({ error: "The purchase order could not be saved. No purchasing record was created." }, { status: 500 });
+  }
 }

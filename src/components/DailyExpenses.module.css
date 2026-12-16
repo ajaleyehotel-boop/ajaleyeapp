@@ -1,0 +1,33 @@
+.page { display: grid; gap: 1rem; }
+.panel { padding: 1rem; }
+.panel h2 { margin: 0 0 .8rem; }
+.form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+.form label { display: grid; gap: .35rem; }
+.full { grid-column: 1 / -1; }
+.form :is(input, select, textarea, button) {
+  min-width: 0;
+  width: 100%;
+  color: inherit;
+  background: transparent;
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+  padding: .65rem;
+  font: inherit;
+}
+.form select option { color: #111; background: #fff; }
+.form button { width: fit-content; color: #0c1717; background: #67c7b8; border-color: transparent; font-weight: 700; }
+.form button:disabled { opacity: .65; }
+.table { width: 100%; min-width: 48rem; border-collapse: collapse; }
+.table :is(th, td) { padding: .7rem; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.table th { text-align: center; }
+.table :is(th, td):nth-child(3), .table :is(th, td):nth-child(4) { min-width: 11rem; }
+.table td:last-child { text-align: right; white-space: nowrap; }
+
+.resultsTable, .resultDetails { width: 100%; border-collapse: collapse; }
+.resultsTable { min-width: 54rem; }
+.resultsTable :is(th, td), .resultDetails :is(th, td) {
+  padding: .65rem;
+  text-align: right;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+}
+.resultsTable th:first-child, .resultDetails th:first-child { text-align: left; }

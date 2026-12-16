@@ -6,6 +6,7 @@ import "./kitchen.css";
 export const metadata: Metadata = {
   title: { default: "Kitchen Station | Ajaleye Hotel", template: "%s | Ajaleye Kitchen" },
   description: "Independent Ajaleye Kitchen production and issue records.",
+  manifest: "/kitchen.webmanifest",
   robots: { index: false, follow: false },
 };
 

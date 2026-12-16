@@ -4,10 +4,10 @@ import { getManagerDashboardData } from "@/lib/manager-dashboard";
 import { AlertTriangle,ArrowRight,BedDouble,CalendarDays,ChefHat,ClipboardCheck,Clock3,Landmark,Sparkles,Users,Utensils } from "lucide-react";
 
 const shortTime=(value:string)=>new Intl.DateTimeFormat("en-NG",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Africa/Lagos"}).format(new Date(value));
-const fullDate=new Intl.DateTimeFormat("en-NG",{weekday:"long",day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Africa/Lagos"}).format(new Date());
+const fullDate=new Intl.DateTimeFormat("en-NG",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Africa/Lagos"}).format(new Date());
 
 export default async function ManagerDashboard(){
-  const session=await auth();
+  const session=await auth("manager");
   const userId=(session?.user as {id?:string}|undefined)?.id??"";
   const d=await getManagerDashboardData(userId);
   const firstName=d.managerName.split(" ")[0];
@@ -34,7 +34,16 @@ export default async function ManagerDashboard(){
     </section>
     <section className="ops-dashboard-grid">
       <article className="ops-panel ops-attention"><PanelTitle Icon={AlertTriangle} title="Attention Queue" subtitle="Prioritised items requiring your action."/>
-        <div className="ops-panel-body">{attention.length?attention.map(item=><div className="attention-row" key={item.id}><i className={item.urgent?"urgent":""}/><strong>{item.reference}</strong><span>{item.detail}</span><small>{item.owner}</small><Link href={item.href}>{item.action}</Link></div>):<p className="ops-empty">No unresolved operational exceptions.</p>}</div>
+        <div className="ops-panel-body">{attention.length ? attention.map(item => (
+          <div className="attention-row" key={item.id}>
+            <i aria-hidden="true" className={item.urgent ? "urgent" : ""}/>
+            <div className="attention-detail">
+              <span>{item.detail}</span>
+              <small><strong>{item.reference}</strong><span>{item.owner}</span></small>
+            </div>
+            <Link href={item.href} aria-label={`${item.action}: ${item.detail}`}>{item.action}</Link>
+          </div>
+        )) : <p className="ops-empty">No unresolved operational exceptions.</p>}</div>
       </article>
       <article className="ops-panel ops-room-status"><PanelTitle Icon={BedDouble} title="Room Status" subtitle={`${d.totalRooms} rooms · Occupancy ${occupancy}%`}/>
         <div className="ops-panel-body"><div className="room-status-bar">{roomSegments.map((v,i)=><span key={i} style={{width:`${d.totalRooms?v/d.totalRooms*100:0}%`}}/>)}</div>{[["Occupied",d.rooms.occupied],["Available",d.rooms.available],["Reserved",d.rooms.reserved],["Cleaning",d.rooms.cleaning],["Out of Service",d.rooms.outOfService]].map(([label,value],i)=><div className="room-status-row" key={String(label)}><i className={`tone-${i}`}/><span>{label}</span><b>{value}</b></div>)}</div>

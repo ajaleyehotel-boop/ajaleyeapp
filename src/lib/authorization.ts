@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { auth } from "../../auth";
+import { auth, managementPortal, type Portal } from "../../auth";
 import { prisma } from "@/lib/prisma";
 
 export type AccountRole = "OWNER" | "MANAGER" | "STAFF";
@@ -24,8 +24,11 @@ export class AuthorizationError extends Error {
 const POS_IDS = new Set(["RCP-01", "IBR-01", "LNG-01"]);
 
 /** Resolve identity and property exclusively from the current server session. */
-export const requireActiveAccount = cache(async (): Promise<AuthorizedAccount> => {
-  const session = await auth();
+export const requireActiveAccount = cache(async (portal: Portal = "owner"): Promise<AuthorizedAccount> => {
+  const session = await auth(portal);
+  if ((session as { accountCheckUnavailable?: boolean } | null)?.accountCheckUnavailable) {
+    throw new Error("ACCOUNT_CHECK_UNAVAILABLE");
+  }
   const sessionId = (session?.user as { id?: string } | undefined)?.id;
   if (!sessionId) throw new AuthorizationError("UNAUTHENTICATED");
   const user = sessionId === "local-owner"
@@ -52,14 +55,14 @@ export async function requireOwnerFinancialAccess() {
   return account;
 }
 
-export async function requireManagerOperationalAccess() {
-  const account = await requireActiveAccount();
+export async function requireManagerOperationalAccess(portal?: "owner" | "manager") {
+  const account = await requireActiveAccount(portal ?? await managementPortal());
   if (account.role !== "OWNER" && account.role !== "MANAGER") throw new AuthorizationError("FORBIDDEN");
   return account;
 }
 
 export async function requireCashHandoverManager() {
-  const account = await requireActiveAccount();
+  const account = await requireActiveAccount("manager");
   if (
     account.role !== "MANAGER" ||
     isPosCentreAccount(account)
@@ -68,7 +71,7 @@ export async function requireCashHandoverManager() {
 }
 
 export async function requirePermission(permission: string) {
-  const account = await requireActiveAccount();
+  const account = await requireActiveAccount(await managementPortal());
   if (account.role !== "OWNER" && !account.permissions.includes("*") && !account.permissions.includes(permission)) {
     throw new AuthorizationError("FORBIDDEN");
   }

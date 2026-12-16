@@ -1,6 +1,6 @@
 export const passwordResponseHeaders = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
 /** Bound anonymous credential requests and reject cross-origin browser submissions. */
-export async function readPasswordRequest(request: Request) {
+export async function readPasswordRequest(request: Request, maxBytes = 4096) {
   const target = new URL(request.url);
   // Next may use an internal hostname for request.url. The browser's Host
   // header retains the public origin, including its port; do not trust a
@@ -18,7 +18,7 @@ export async function readPasswordRequest(request: Request) {
       const part = await reader.read();
       if (part.done) break;
       length += part.value.byteLength;
-      if (length > 4096) throw new Error("BAD_REQUEST");
+      if (length > maxBytes) throw new Error("BAD_REQUEST");
       chunks.push(part.value);
     }
   } catch (error) { await reader.cancel().catch(() => undefined); throw error; }

@@ -1,3 +1,4 @@
+import { serviceLocationLabel } from "@/lib/service-location-label";
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
@@ -105,8 +106,7 @@ export async function getManagerOperationalReports(userId: string): Promise<Mana
     const minutes = (order: typeof orders[number]) => Math.max(0, Math.round(((order.completedAt ?? now).getTime() - order.createdAt.getTime()) / 60_000));
     const definitions = [
       { name: "Kitchen", test: (order: typeof orders[number]) => order.items.some((item) => item.destination === "KITCHEN"), target: 20 },
-      { name: "Indoor Bar", test: (order: typeof orders[number]) => order.outlet.type === "BAR", target: 8 },
-      { name: "Lounge", test: (order: typeof orders[number]) => order.outlet.type === "LOUNGE", target: 8 },
+      { name: "Bar Services", test: (order: typeof orders[number]) => ["BAR","LOUNGE"].includes(order.outlet.type), target: 8 },
     ];
     const departments = definitions.map((definition) => {
       const all = orders.filter(definition.test);
@@ -152,7 +152,7 @@ export async function getManagerOperationalReports(userId: string): Promise<Mana
         .filter((order) => !order.completedAt && minutes(order) > 8)
         .sort((left, right) => minutes(right) - minutes(left))
         .slice(0, 8)
-        .map((order) => ({ id: order.id, reference: order.reference, location: order.serviceLocation ?? order.outlet.name, staff: order.staff.name, minutes: minutes(order) })),
+        .map((order) => ({ id: order.id, reference: order.reference, location: serviceLocationLabel(order.serviceLocation,order.outlet.name), staff: order.staff.name, minutes: minutes(order) })),
     };
   } catch {
     return empty;

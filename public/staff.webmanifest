@@ -1,0 +1,22 @@
+{
+  "id": "/staff/",
+  "name": "Ajaleye Staff",
+  "short_name": "Ajaleye Staff",
+  "start_url": "/staff/home",
+  "scope": "/staff/",
+  "display": "standalone",
+  "background_color": "#092536",
+  "theme_color": "#092536",
+  "icons": [
+    {
+      "src": "/ajaleye/portal-icons/staff-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/ajaleye/portal-icons/staff-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

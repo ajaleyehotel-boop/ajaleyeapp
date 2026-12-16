@@ -13,21 +13,21 @@ function aggregate(rows: { key: string; label: string; expectedMinor: number; ac
   return [...groups].map(([key, row]) => { const varianceMinor = row.actualMinor - row.expectedMinor; return { key, ...row, varianceMinor, variancePercent: row.expectedMinor ? Number((varianceMinor / row.expectedMinor * 100).toFixed(1)) : 0, status: varianceMinor === 0 ? "BALANCED" : varianceMinor < 0 ? "SHORTAGE" : "OVERAGE" }; });
 }
 
-export async function getReconciliationData(range: DashboardRange = "today", outletId?: string) {
+export async function getReconciliationData(range: DashboardRange = "today", outletId?: string, from?: Date, to?: Date) {
   try {
     const session = await auth(); const sessionUserId = (session?.user as { id?: string } | undefined)?.id;
     const user = sessionUserId && sessionUserId !== "local-owner" ? await prisma.user.findUnique({ where: { id: sessionUserId }, select: { propertyId: true } }) : null;
     const propertyId = user?.propertyId ?? (await prisma.property.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } }))?.id;
     if (!propertyId) return { ...empty, connected: true, outlets: [] as { id: string; name: string }[] };
-    const bounds = dashboardBounds(range); const outletWhere = outletId ? { id: outletId } : {};
+    const bounds = dashboardBounds(range, from, to); const outletWhere = outletId ? { id: outletId } : {};
     const [outlets, stored, payments, refunds] = await Promise.all([
       prisma.outlet.findMany({ where: { propertyId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
       prisma.reconciliation.findMany({ where: { outlet: { propertyId, ...outletWhere }, businessDate: { gte: bounds.start, lt: bounds.end } }, include: { outlet: { select: { name: true } } }, orderBy: { businessDate: "asc" } }),
       prisma.payment.findMany({ where: { outlet: { propertyId, ...outletWhere }, createdAt: { gte: bounds.start, lt: bounds.end }, status: { notIn: ["FAILED", "VOIDED", "REFUNDED"] } }, include: { outlet: { select: { name: true } }, staff: { select: { id: true, name: true, staffId: true } } } }),
       prisma.refund.count({ where: { order: { outlet: { propertyId, ...outletWhere } }, createdAt: { gte: bounds.start, lt: bounds.end } } }),
     ]);
-    const paymentSource = payments.filter((payment) => payment.method !== "COMPLIMENTARY").map((payment) => ({ key: payment.method, label: payment.method.replaceAll("_", " "), outletKey: payment.outletId, outlet: payment.outlet.name, staffKey: payment.staff.id, staff: `${payment.staff.name} · ${payment.staff.staffId ?? "Staff ID pending"}`, dateKey: payment.createdAt.toISOString().slice(0, 10), date: payment.createdAt.toLocaleDateString("en-NG", { day: "2-digit", month: "short", timeZone: "Africa/Lagos" }), expectedMinor: Number(payment.amountMinor), actualMinor: isMoneyReceived(payment.method, payment.status) ? Number(payment.amountMinor) : 0 }));
-    const source = stored.length ? stored.map((row) => ({ key: row.method, label: row.method.replaceAll("_", " "), outletKey: row.outletId, outlet: row.outlet.name, dateKey: row.businessDate.toISOString().slice(0, 10), date: row.businessDate.toLocaleDateString("en-NG", { day: "2-digit", month: "short", timeZone: "Africa/Lagos" }), expectedMinor: Number(row.expectedMinor), actualMinor: Number(row.verifiedMinor) })) : paymentSource;
+    const paymentSource = payments.filter((payment) => payment.method !== "COMPLIMENTARY").map((payment) => ({ key: payment.method, label: payment.method.replaceAll("_", " "), outletKey: payment.outletId, outlet: payment.outlet.name, staffKey: payment.staff.id, staff: `${payment.staff.name} · ${payment.staff.staffId ?? "Staff ID pending"}`, dateKey: new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos" }).format(payment.createdAt), date: payment.createdAt.toLocaleDateString("en-NG", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Africa/Lagos" }), expectedMinor: Number(payment.amountMinor), actualMinor: isMoneyReceived(payment.method, payment.status) ? Number(payment.amountMinor) : 0 }));
+    const source = stored.length ? stored.map((row) => ({ key: row.method, label: row.method.replaceAll("_", " "), outletKey: row.outletId, outlet: row.outlet.name, dateKey: row.businessDate.toISOString().slice(0, 10), date: row.businessDate.toLocaleDateString("en-NG", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Africa/Lagos" }), expectedMinor: Number(row.expectedMinor), actualMinor: Number(row.verifiedMinor) })) : paymentSource;
     const byMethod = aggregate(source.map((row) => ({ key: row.key, label: row.label, expectedMinor: row.expectedMinor, actualMinor: row.actualMinor })));
     const byOutlet = aggregate(source.map((row) => ({ key: row.outletKey, label: row.outlet, expectedMinor: row.expectedMinor, actualMinor: row.actualMinor })));
     const byStaff = aggregate(paymentSource.map((row) => ({ key: row.staffKey, label: row.staff, expectedMinor: row.expectedMinor, actualMinor: row.actualMinor })));

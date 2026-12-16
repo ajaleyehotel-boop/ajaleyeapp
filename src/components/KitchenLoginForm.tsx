@@ -13,8 +13,9 @@ export function KitchenLoginForm() {
     <StaffBrand/>
     <div className="staff-login-heading"><h1>Kitchen Station</h1><p>Open the independent food-production board. This station cannot create sales or take payments.</p></div>
     <form action={action}>
-      <label>Kitchen Station ID<span className="staff-login-field"><UserRound/><input name="identifier" autoComplete="username" defaultValue="KIT-01" placeholder="KIT-01" required/></span></label>
-      <label>Station Password<span className="staff-login-field"><LockKeyhole/><input name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" minLength={12} placeholder="Enter the station password" required/><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(value => !value)}>{showPassword ? <EyeOff/> : <Eye/>}</button></span></label>
+      <label>Kitchen username<span className="staff-login-field"><UserRound/><input name="identifier" autoComplete="username" placeholder="Enter the kitchen username" required/></span></label>
+      <label>Station Password<span className="staff-login-field"><LockKeyhole/><input name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="Enter the station password" required/><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(value => !value)}>{showPassword ? <EyeOff/> : <Eye/>}</button></span></label>
+      <div className="staff-login-options"><label><input type="checkbox" name="remember" defaultChecked/> Keep me signed in on this device</label></div>
       {state.error && <p className="staff-login-error" role="alert">{state.error}</p>}
       <button className="staff-login-submit" disabled={pending}>{pending ? "Opening Kitchen…" : <>Open Kitchen Board <ArrowRight/></>}</button>
     </form>

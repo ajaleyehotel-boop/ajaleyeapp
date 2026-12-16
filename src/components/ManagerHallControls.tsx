@@ -1,6 +1,36 @@
-"use client";
-import {useRouter} from "next/navigation";
-import {useState} from "react";
-type Booking={id:string;reference:string;eventName:string;clientName:string;clientPhone:string|null;startsAt:string;endsAt:string;status:string;version:number};
-export function ManagerHallControls({bookings}:{bookings:Booking[]}){const router=useRouter(),[message,setMessage]=useState("");async function send(body:Record<string,unknown>){const response=await fetch("/api/manager/property-services",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...body,idempotencyKey:crypto.randomUUID()})}),data=await response.json();setMessage(response.ok?"Hall booking action recorded.":data.error);if(response.ok)router.refresh()}
- return <section className="mh-panel manager-property-controls"><header><h2>Booking control</h2></header><p>Enquiries do not reserve the hall. Tentative holds reserve it for 24 hours. Confirmation requires configured Reception POS clearance.</p>{message&&<p role="status">{message}</p>}<form onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void send({action:"HALL_CREATE",eventName:f.get("eventName"),clientName:f.get("clientName"),clientPhone:f.get("clientPhone"),startsAt:new Date(String(f.get("startsAt"))).toISOString(),endsAt:new Date(String(f.get("endsAt"))).toISOString()})}}><label>Event<input name="eventName" required minLength={3}/></label><label>Client<input name="clientName" required minLength={2}/></label><label>Contact<input name="clientPhone"/></label><label>Start<input name="startsAt" type="datetime-local" required/></label><label>End<input name="endsAt" type="datetime-local" required/></label><button>Create enquiry</button></form><div>{bookings.filter(b=>!["COMPLETED","CANCELLED"].includes(b.status)).map(b=><article key={b.id}><b>{b.reference} · {b.eventName}</b><small>{b.status.replaceAll("_"," ")}</small><span>{b.status!=="CONFIRMED"&&<button onClick={()=>{const eventName=prompt("Event name",b.eventName),start=prompt("Start ISO date/time",b.startsAt),end=prompt("End ISO date/time",b.endsAt);if(eventName&&start&&end)void send({action:"HALL_EDIT",bookingId:b.id,expectedVersion:b.version,eventName,clientName:b.clientName,clientPhone:b.clientPhone,startsAt:new Date(start).toISOString(),endsAt:new Date(end).toISOString()})}}>Edit</button>}{b.status==="ENQUIRY"&&<button onClick={()=>void send({action:"HALL_TENTATIVE",bookingId:b.id,expectedVersion:b.version})}>Place 24-hour hold</button>}{["ENQUIRY","TENTATIVE"].includes(b.status)&&<button onClick={()=>void send({action:"HALL_CONFIRM",bookingId:b.id,expectedVersion:b.version})}>Confirm after clearance</button>}<button onClick={()=>{const reason=prompt("Cancellation reason");if(reason)void send({action:"HALL_CANCEL",bookingId:b.id,expectedVersion:b.version,reason})}}>Cancel</button></span></article>)}</div></section>}
+import type { ManagerHallBooking } from "@/lib/manager-hall";
+import { HallBookingActions, NewHallBooking } from "./HallBookingActions";
+
+const currency = new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN" });
+
+export function ManagerHallControls({ bookings, canManage }: { bookings: ManagerHallBooking[]; canManage: boolean }) {
+  const activeBookings = bookings.filter(booking => ["ENQUIRY", "TENTATIVE", "CONFIRMED"].includes(booking.status));
+
+  return (
+    <section id="hall-booking-controls" className="mh-panel manager-property-controls">
+      <header><h2>Booking control</h2></header>
+      <p>Enquiries do not reserve the hall. Tentative holds reserve it for 24 hours. Confirmation requires verified payment clearance.</p>
+      {canManage && <>
+        <NewHallBooking owner={false} blocked={bookings.filter(booking => booking.blocksDates)}/>
+        {activeBookings.map(booking => (
+          <article className="mh-booking-record" key={booking.id}>
+            <h3>{booking.reference} · {booking.eventName}</h3>
+            <p>{booking.status[0] + booking.status.slice(1).toLowerCase()}</p>
+            {booking.paidMinor !== null && booking.balanceMinor !== null && booking.bookingMinor !== null && <>
+              <dl>
+                <div><dt>Booking total</dt><dd>{currency.format(booking.bookingMinor / 100)}</dd></div>
+                <div><dt>Amount paid</dt><dd>{currency.format(booking.paidMinor / 100)}</dd></div>
+                <div><dt>Outstanding</dt><dd>{currency.format(booking.balanceMinor / 100)}</dd></div>
+              </dl>
+              <HallBookingActions
+                booking={{ ...booking, balanceMinor: booking.balanceMinor }}
+                owner={false}
+                editable={{ ...booking, bookingMinor: booking.bookingMinor }}
+              />
+            </>}
+          </article>
+        ))}
+      </>}
+    </section>
+  );
+}

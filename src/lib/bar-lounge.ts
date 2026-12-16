@@ -1,7 +1,75 @@
 import "server-only";
-import { auth } from "../../auth";
-import { prisma } from "@/lib/prisma";
-import { dashboardBounds,type DashboardRange } from "@/lib/dashboard";
-import { netOrderMinor,percentageChange } from "@/lib/accounting";
-const empty={connected:false,outlets:[] as {id:string;name:string;type:string}[],salesMinor:0,previousSalesMinor:0,changePercent:null as number|null,totalOrders:0,guestsServed:0,averageOrderMinor:0,trend:[] as {label:string;amountMinor:number}[],categories:[] as {name:string;amountMinor:number;percentage:number}[],topItems:[] as {id:string;name:string;category:string;quantity:number;revenueMinor:number}[],outletSales:[] as {id:string;name:string;type:string;orders:number;revenueMinor:number;averageMinor:number}[],hourly:[] as {label:string;barMinor:number;loungeMinor:number}[],payments:[] as {method:string;amountMinor:number;percentage:number}[]};
-export async function getBarLoungeData(range:DashboardRange="today",outletId?:string){try{const session=await auth();const userId=(session?.user as {id?:string}|undefined)?.id;const user=userId&&userId!=="local-owner"?await prisma.user.findUnique({where:{id:userId},select:{propertyId:true}}):null;const propertyId=user?.propertyId??(await prisma.property.findFirst({orderBy:{createdAt:"asc"},select:{id:true}}))?.id;if(!propertyId)return{...empty,connected:true};const bounds=dashboardBounds(range);const outlets=await prisma.outlet.findMany({where:{propertyId,type:{in:["BAR","LOUNGE"]}},select:{id:true,name:true,type:true},orderBy:{name:"asc"}});const validOutlet=outletId&&outlets.some(o=>o.id===outletId)?outletId:undefined;const where={outlet:{propertyId,type:{in:["BAR","LOUNGE"] as ("BAR"|"LOUNGE")[]},...(validOutlet?{id:validOutlet}:{})},status:"COMPLETED" as const};const[orders,previous]=await Promise.all([prisma.order.findMany({where:{...where,completedAt:{gte:bounds.start,lt:bounds.end}},include:{outlet:{select:{id:true,name:true,type:true}},guest:{select:{id:true}},items:{include:{product:{select:{id:true,name:true,category:true}}}},payments:{where:{status:{notIn:["FAILED","VOIDED"]}},select:{method:true,status:true,amountMinor:true}},refunds:{select:{amountMinor:true}}},orderBy:{completedAt:"asc"},take:1000}),prisma.order.findMany({where:{...where,completedAt:{gte:bounds.previousStart,lt:bounds.previousEnd}},select:{totalMinor:true,refunds:{select:{amountMinor:true}}}})]);const net=(o:{totalMinor:bigint;refunds:{amountMinor:bigint}[]})=>Number(netOrderMinor(o));const salesMinor=orders.reduce((s,o)=>s+net(o),0),previousSalesMinor=previous.reduce((s,o)=>s+net(o),0);const products=new Map<string,{id:string;name:string;category:string;quantity:number;revenueMinor:number}>(),categories=new Map<string,number>(),outletMap=new Map<string,{id:string;name:string;type:string;orders:number;revenueMinor:number}>(),payMap=new Map<string,number>(),trendMap=new Map<string,number>(),hourMap=new Map<string,{barMinor:number;loungeMinor:number}>();let walkIns=0;const guests=new Set<string>();for(const o of orders){if(o.guest)guests.add(o.guest.id);else walkIns++;const value=net(o),day=o.completedAt!.toLocaleDateString("en-NG",{day:"2-digit",month:"short",timeZone:"Africa/Lagos"}),hour=o.completedAt!.toLocaleTimeString("en-NG",{hour:"2-digit",hour12:true,timeZone:"Africa/Lagos"});trendMap.set(day,(trendMap.get(day)??0)+value);const h=hourMap.get(hour)??{barMinor:0,loungeMinor:0};if(o.outlet.type==="BAR")h.barMinor+=value;else h.loungeMinor+=value;hourMap.set(hour,h);const out=outletMap.get(o.outlet.id)??{id:o.outlet.id,name:o.outlet.name,type:o.outlet.type,orders:0,revenueMinor:0};out.orders++;out.revenueMinor+=value;outletMap.set(o.outlet.id,out);for(const i of o.items){const row=products.get(i.productId)??{id:i.productId,name:i.product.name,category:i.product.category,quantity:0,revenueMinor:0};row.quantity+=Number(i.quantity);row.revenueMinor+=Number(i.totalMinor);products.set(i.productId,row);categories.set(i.product.category,(categories.get(i.product.category)??0)+Number(i.totalMinor))}for(const p of o.payments)payMap.set(p.method,(payMap.get(p.method)??0)+Number(p.amountMinor))}const payTotal=[...payMap.values()].reduce((s,v)=>s+v,0);return{connected:true,outlets,salesMinor,previousSalesMinor,changePercent:percentageChange(salesMinor,previousSalesMinor),totalOrders:orders.length,guestsServed:guests.size+walkIns,averageOrderMinor:orders.length?Math.round(salesMinor/orders.length):0,trend:[...trendMap].map(([label,amountMinor])=>({label,amountMinor})),categories:[...categories].map(([name,amountMinor])=>({name,amountMinor,percentage:salesMinor?Number((amountMinor/salesMinor*100).toFixed(1)):0})).sort((a,b)=>b.amountMinor-a.amountMinor),topItems:[...products.values()].sort((a,b)=>b.revenueMinor-a.revenueMinor).slice(0,5),outletSales:[...outletMap.values()].map(o=>({...o,averageMinor:o.orders?Math.round(o.revenueMinor/o.orders):0})).sort((a,b)=>b.revenueMinor-a.revenueMinor),hourly:[...hourMap].map(([label,v])=>({label,...v})),payments:[...payMap].map(([method,amountMinor])=>({method,amountMinor,percentage:payTotal?Number((amountMinor/payTotal*100).toFixed(1)):0})).sort((a,b)=>b.amountMinor-a.amountMinor)};}catch{return empty}}
+import { requireOwnerFinancialAccess } from "@/lib/authorization";
+import { dashboardBounds, type DashboardRange } from "@/lib/dashboard";
+import { percentageChange } from "@/lib/accounting";
+import { getRecordedSalesOrders, recordedSale } from "@/lib/recorded-sales";
+import { saleOutlet } from "@/lib/sales-attribution";
+
+const empty = {
+  connected: false, salesMinor: 0, changePercent: null as number | null, totalOrders: 0, guestsServed: 0, averageOrderMinor: 0,
+  trend: [] as { label: string; amountMinor: number }[],
+  categories: [] as { name: string; percentage: number }[],
+  topItems: [] as { id: string; name: string; category: string; quantity: number; revenueMinor: number }[],
+  hourly: [] as { label: string; barMinor: number; loungeMinor: number }[],
+  payments: [] as { method: string; amountMinor: number; percentage: number }[],
+};
+
+export async function getBarLoungeData(range: DashboardRange = "today") {
+  const { propertyId } = await requireOwnerFinancialAccess();
+  try {
+    const bounds = dashboardBounds(range);
+    const [orders, previous] = await Promise.all([
+      getRecordedSalesOrders(propertyId, bounds.start, bounds.end),
+      getRecordedSalesOrders(propertyId, bounds.previousStart, bounds.previousEnd),
+    ]);
+    const days = new Map<string, number>();
+    const hours = new Map<string, number>();
+    const methods = new Map<string, number>();
+    const categories = new Map<string, number>();
+    const items = new Map<string, typeof empty.topItems[number]>();
+    const customers = new Set<string>();
+    const dayFormat = new Intl.DateTimeFormat("en-NG", {year:"numeric", day: "2-digit", month: "2-digit", timeZone: "Africa/Lagos" });
+    const hourFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "Africa/Lagos" });
+    const movements = orders.flatMap(order => recordedSale(order).movements.map(movement => ({ order, movement })))
+      .sort((a, b) => a.movement.createdAt.getTime() - b.movement.createdAt.getTime());
+    let salesMinor = 0;
+    const counted = new Set<string>();
+    for (const { order, movement } of movements) {
+      const share = Number(movement.shares.get("BAR") ?? 0n);
+      if (!share) continue;
+      salesMinor += share;
+      const day = dayFormat.format(movement.createdAt);
+      const hour = hourFormat.format(movement.createdAt);
+      days.set(day, (days.get(day) ?? 0) + share);
+      hours.set(hour, (hours.get(hour) ?? 0) + share);
+      if (movement.kind !== "payment") continue;
+      methods.set(movement.method, (methods.get(movement.method) ?? 0) + share);
+      if (counted.has(order.id)) continue;
+      counted.add(order.id);
+      customers.add(order.guest?.name ? `guest:${order.guest.name}` : `order:${order.id}`);
+      for (const line of order.items.filter(line => saleOutlet(line, order.outlet.type) === "BAR")) {
+        const { name, category } = line.product;
+        const amount = Number(line.totalMinor);
+        const item = items.get(line.productId) ?? { id: line.productId, name, category, quantity: 0, revenueMinor: 0 };
+        item.quantity += Number(line.quantity);
+        item.revenueMinor += amount;
+        items.set(line.productId, item);
+        categories.set(category, (categories.get(category) ?? 0) + amount);
+      }
+    }
+    const prior = previous.reduce((sum, order) => sum + Number(recordedSale(order).net.get("BAR") ?? 0n), 0);
+    const paymentTotal = [...methods.values()].reduce((sum, amount) => sum + amount, 0);
+    const itemTotal = [...categories.values()].reduce((sum, amount) => sum + amount, 0);
+    return {
+      connected: true, salesMinor, changePercent: percentageChange(salesMinor, prior), totalOrders: counted.size,
+      guestsServed: customers.size, averageOrderMinor: counted.size ? Math.round(salesMinor / counted.size) : 0,
+      trend: [...days].map(([label, amountMinor]) => ({ label, amountMinor })),
+      hourly: [...hours].sort(([a], [b]) => a.localeCompare(b)).map(([label, barMinor]) => ({ label, barMinor, loungeMinor: 0 })),
+      categories: [...categories].sort((a,b)=>b[1]-a[1]).map(([name, value]) => ({ name, percentage: itemTotal ? Math.round(value / itemTotal * 100) : 0 })),
+      topItems: [...items.values()].sort((a, b) => b.revenueMinor - a.revenueMinor).slice(0, 5),
+      payments: [...methods].map(([method, amountMinor]) => ({ method, amountMinor, percentage: paymentTotal ? Math.round(amountMinor / paymentTotal * 100) : 0 })),
+    };
+  } catch {
+    return empty;
+  }
+}

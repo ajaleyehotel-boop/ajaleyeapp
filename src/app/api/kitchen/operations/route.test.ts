@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   findProofUse: vi.fn(),
   createAudit: vi.fn(),
   findOrder: vi.fn(),
+  findProductionEvent: vi.fn(),
   createNotification: vi.fn(),
   recordProduction: vi.fn(),
   recordIssue: vi.fn(),
@@ -61,6 +62,7 @@ describe("Kitchen Station operations", () => {
     mocks.findProofUse.mockResolvedValue(null);
     mocks.createAudit.mockResolvedValue({});
     mocks.findOrder.mockResolvedValue(order);
+    mocks.findProductionEvent.mockResolvedValue(null);
     mocks.createNotification.mockResolvedValue({});
     mocks.recordProduction.mockResolvedValue({ ticketId: "ticket-1" });
     mocks.recordIssue.mockResolvedValue({ ticketId: "ticket-1" });
@@ -71,6 +73,7 @@ describe("Kitchen Station operations", () => {
       user: { findFirst: mocks.findEmployee },
       auditLog: { findUnique: mocks.findAuditById, findFirst: mocks.findProofUse, create: mocks.createAudit },
       order: { findFirst: mocks.findOrder },
+      productionEvent: { findFirst: mocks.findProductionEvent },
       notification: { create: mocks.createNotification },
     }));
   });
@@ -79,6 +82,37 @@ describe("Kitchen Station operations", () => {
     mocks.context.mockResolvedValue(null);
     expect((await POST(request())).status).toBe(403);
     expect(mocks.verifyProof).not.toHaveBeenCalled();
+  });
+
+  it("continues production on a paid order already marked completed", async () => {
+    mocks.findOrder.mockResolvedValue({ ...order, status: "COMPLETED" });
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.recordProduction).toHaveBeenCalled();
+  });
+
+  it("uses the same station's recorded acceptance to mark ready without another PIN", async () => {
+    mocks.findProductionEvent.mockResolvedValue({ id: "acceptance-1", employeeId: "cook-1" });
+    const response = await POST(request({ action: "READY", verificationToken: undefined, quantities: [{ itemId: "item-1", quantity: 2 }] }));
+    expect(response.status).toBe(200);
+    expect(mocks.verifyProof).not.toHaveBeenCalled();
+    expect(mocks.findProductionEvent).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ orderId: "order-1", stationAccountId: "station-1", type: "ACCEPTED" }) }));
+    expect(mocks.recordProduction).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: "cook-1" }), expect.objectContaining({ itemId: "item-1", values: expect.objectContaining({ prepared: 2 }) }));
+    expect(mocks.transition).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ next: "READY" }));
+  });
+
+  it("rejects PIN-free preparation if the ticket has no recorded station acceptance", async () => {
+    expect((await POST(request({ action: "PREPARE", verificationToken: undefined }))).status).toBe(403);
+    expect(mocks.transition).not.toHaveBeenCalled();
+  });
+
+  it("records issue quantities and finishes the order with a single PIN verification", async () => {
+    const payload = { action: "COLLECT", quantities: [{ itemId: "item-1", quantity: 2 }] };
+    expect((await POST(request({ ...payload, verificationToken: undefined }))).status).toBe(403);
+    expect(mocks.recordIssue).not.toHaveBeenCalled();
+    expect((await POST(request(payload))).status).toBe(200);
+    expect(mocks.verifyProof).toHaveBeenCalledTimes(1);
+    expect(mocks.recordIssue).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ itemId: "item-1", quantity: 2 }));
+    expect(mocks.transition).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ next: "COLLECTED" }));
   });
 
   it("requires a proof bound to this station, property and device", async () => {

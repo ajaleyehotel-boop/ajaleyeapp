@@ -1,0 +1,22 @@
+{
+  "id": "/kitchen/",
+  "name": "Ajaleye Kitchen",
+  "short_name": "Ajaleye Kitchen",
+  "start_url": "/kitchen/board",
+  "scope": "/kitchen/",
+  "display": "standalone",
+  "background_color": "#38250c",
+  "theme_color": "#38250c",
+  "icons": [
+    {
+      "src": "/ajaleye/portal-icons/kitchen-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/ajaleye/portal-icons/kitchen-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

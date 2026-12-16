@@ -1,0 +1,2 @@
+.order-alert-control{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.order-alert-control button{display:inline-flex;align-items:center;gap:6px;min-height:38px;padding:6px 10px;border:1px solid #416170;border-radius:8px;background:#0b2532;color:inherit}

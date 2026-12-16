@@ -13,3 +13,12 @@ export function isMoneyReceived(method:string,status:string){
   if(method==="CASH")return["RECORDED","VERIFIED","SETTLED"].includes(status);
   return["VERIFIED","SETTLED"].includes(status);
 }
+
+export function orderBalance(order: NettableOrder & {
+  payments: { method: string; status: string; amountMinor: bigint; refunds: { amountMinor: bigint }[] }[];
+}) {
+  const paid = order.payments.filter(payment => isMoneyReceived(payment.method, payment.status))
+    .reduce((sum, payment) => sum + payment.amountMinor - payment.refunds.reduce((total, refund) => total + refund.amountMinor, 0n), 0n);
+  const balance = netOrderMinor(order) - paid;
+  return balance > 0n ? balance : 0n;
+}

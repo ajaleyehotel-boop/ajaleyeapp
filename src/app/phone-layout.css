@@ -1,0 +1,938 @@
+/* Keep the document phone-width. Wide registers scroll inside their panels. */
+@media (max-width: 760px) {
+  :is(.shell, .r7, .kitchen-app-shell) {
+    overflow-wrap: anywhere;
+  }
+
+  :is(.shell, .r7, .kitchen-app-shell) :is(main, section, article, header, footer, form, fieldset, label, nav, div) {
+    min-inline-size: 0;
+  }
+
+  :is(.shell, .r7, .kitchen-app-shell) :is(input, select, textarea, img, video, canvas, iframe) {
+    max-inline-size: 100%;
+  }
+
+  :is(.shell, .r7, .kitchen-app-shell) :is(button, input, select, textarea) {
+    scroll-margin-block: 72px;
+  }
+
+  .shell .topbar {
+    height: 58px;
+    gap: 6px;
+    padding: 6px 10px;
+  }
+
+  .shell .date-wrap {
+    display: block;
+  }
+
+  .shell .date-control {
+    display: flex;
+    padding: 6px 8px;
+    gap: 5px;
+    min-height: 40px;
+    font-size: .7rem;
+  }
+
+  .shell .date-control svg {
+    width: 15px;
+    flex-shrink: 0;
+  }
+
+  .shell .owner-chip > div {
+    display: none;
+  }
+
+  .shell .header-popover {
+    position: fixed;
+    inset: 58px 8px auto auto;
+    width: min(360px, calc(100% - 16px));
+    max-height: calc(100dvh - 70px);
+    overflow-y: auto;
+  }
+
+  .shell .sidebar,
+  .r7 .r7-sidebar {
+    max-width: calc(100% - 28px);
+  }
+
+  .shell .settings-panel {
+    max-width: 100%;
+    max-height: 100dvh;
+    overflow-y: auto;
+  }
+
+  .shell .main-column > main {
+    max-inline-size: 100%;
+    padding-inline: 10px;
+  }
+
+  .shell .main-column > main > header h1 {
+    font-size: clamp(1.55rem, 6vw, 2rem);
+  }
+
+  .shell :is(.summary-grid, .operations-grid, .workspace-grid) {
+    gap: 8px;
+  }
+
+  .shell .dashboard-reference .operations-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 148px), 1fr));
+  }
+
+  .shell .dashboard-reference .operation-card {
+    padding-inline: 10px;
+  }
+
+  .shell .operation-card :is(a, button) {
+    max-inline-size: 100%;
+    white-space: normal;
+  }
+
+  .shell :is(.orders-table-wrap, .ml-table-wrap, .mi-table, .mp-table, .mt-table, .mc-table, .cl-table, .gf-table, .or-panel, .au-table, .gf-debts),
+  .r7 :is(.r7-table-wrap, .table-scroll),
+  .kitchen-app-shell .table-scroll {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-inline: contain;
+  }
+
+  .shell :is(.orders-mobile-list, .ml-mobile-list, .mi-mobile-stock, .mp-mobile-list, .mt-mobile-list, .mc-mobile-list, .cl-mobile-list, .gf-mobile-list, .au-mobile-list) {
+    display: none;
+  }
+
+  .shell :is(.orders-filters, .orders-tabs, .ml-toolbar, .cl-filters, .mh-detail-tabs, .mh-clearance, .or-range, .outlet-filter, .ops-quick-actions) {
+    flex-wrap: wrap;
+  }
+
+  .shell .manager-orders-page .orders-filters label:first-child {
+    flex: 1 0 100%;
+    width: auto;
+  }
+
+  .shell .orders-filters .orders-search {
+    width: 100%;
+  }
+
+  .shell :is(.orders-kpis, .mi-filters, .mp-filters, .mt-filters, .mc-filters, .gf-filters, .au-filters > div, .or-kpis, .or-tabs, .pf-tabs, .ms-tabs, .ms-tables, .mh-facts, .mh-actions > div) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+  }
+
+  .shell :is(.mh-create, .mk-bottom, .ml-bottom, .mi-bottom, .mt-bottom, .au-bottom, .pf-grid, .pf-bottom, .or-cards) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .shell :is(.mp-footer, .mi-footer, .mt-footer, .mc-footer, .or-footer, .pf-footer, .mh-footer, .ms-footer, .mt-actions, .mi-actions, .mt-actions > div, .mi-actions > div) {
+    flex-wrap: wrap;
+  }
+
+  .shell .ms-volume {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+  }
+
+  .shell .ms-volume button {
+    grid-column: 2 / -1;
+  }
+
+  .r7 .r7-content {
+    padding-inline: 8px;
+  }
+
+  .r7 .r7-bottom {
+    padding-bottom: max(5px, env(safe-area-inset-bottom));
+  }
+
+  .orders-mobile dd small {
+    display: block;
+  }
+
+  .kitchen-app-header .kitchen-app-station {
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 850px) {
+  .kitchen-app-shell .kitchen-app-sidebar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+    padding: 8px;
+  }
+
+  .kitchen-app-sidebar nav {
+    flex-wrap: wrap;
+  }
+
+  .kitchen-app-sidebar nav a {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  .kitchen-app-shell .kitchen-app-sidebar > form {
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .kitchen-app-shell .kitchen-app-sidebar > form button {
+    width: auto;
+    min-height: 40px;
+    padding: 5px 10px;
+    font-size: .8rem;
+  }
+
+  .kitchen-app-shell .kitchen-app-header {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .kitchen-app-shell .kitchen-app-station > span:nth-child(2) {
+    display: inline-flex;
+  }
+}
+
+
+@media (max-width: 760px) {
+  .shell .reservations-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .reservation-calendar-filters .reservation-calendar {
+    flex: 1 1 215px;
+    flex-wrap: wrap;
+    gap: 6px;
+    white-space: normal;
+  }
+
+  .shell .reservation-date-presets a {
+    padding-inline: 9px;
+  }
+
+  .shell .mgr-room-grid button > small {
+    white-space: normal;
+  }
+}
+
+.dashboard-reference .dashboard-period-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  margin-block: 12px;
+}
+
+.dashboard-period-filter :is(select, button) {
+  min-height: 42px;
+  border: 1px solid var(--ln);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.dashboard-period-filter select {
+  min-width: 145px;
+  background: var(--sf);
+  color: var(--ink);
+}
+
+.dashboard-period-filter button {
+  background: var(--gold-gradient);
+  color: #171006;
+  font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  .shell .dashboard-reference .summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .dashboard-reference .summary-grid article {
+    padding: 9px;
+    gap: 6px;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .shell .dashboard-reference .summary-grid article > span {
+    width: 36px;
+    height: 36px;
+  }
+
+  .shell .dashboard-reference .dashboard-period-filter label {
+    flex-basis: 100%;
+  }
+
+  .shell .dashboard-period-filter select {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.sales-page .dashboard-period-filter {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-block: 12px;
+}
+
+.sales-page .sales-outlet-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 760px) {
+  .shell .sales-page .sales-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .sales-page .sales-summary-card {
+    min-width: 0;
+    flex-wrap: wrap;
+    padding: 9px;
+    gap: 6px;
+  }
+
+  .shell .sales-page .sales-summary-card > span {
+    width: 36px;
+    height: 36px;
+  }
+
+  .shell .sales-page .dashboard-period-filter > label:first-child {
+    flex: 0 0 100%;
+  }
+
+  .shell .sales-page .sales-outlet-select {
+    flex: 0 0 100%;
+  }
+
+  .shell .sales-page .dashboard-period-filter select {
+    flex: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .sales-page .sales-panels {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .sales-page .sales-panels > :not(.sales-breakdown-panel) {
+    grid-column: 1 / -1;
+  }
+
+  .sales-breakdown-panel {
+    padding: 9px;
+  }
+
+  .sales-breakdown-panel .outlet-breakdown {
+    gap: 9px;
+  }
+
+  .sales-breakdown-panel .outlet-breakdown > div {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+    gap: 3px 5px;
+    font-size: .76rem;
+  }
+
+  .sales-breakdown-panel .outlet-breakdown > div > span {
+    width: 22px;
+    height: 22px;
+  }
+
+  .sales-breakdown-panel .outlet-breakdown svg {
+    width: 14px;
+  }
+
+  .sales-breakdown-panel .outlet-breakdown > div > div {
+    grid-row: 2;
+    grid-column: 1 / 3;
+    height: 5px;
+  }
+
+  .sales-breakdown-panel .outlet-breakdown small {
+    text-align: right;
+  }
+
+  .sales-breakdown-panel .payment-overview {
+    gap: 6px;
+    flex-direction: column;
+  }
+
+  .sales-breakdown-panel .sales-donut {
+    width: min(90px, 100%);
+  }
+
+  .sales-breakdown-panel .sales-donut::before {
+    width: 60px;
+  }
+
+  .sales-breakdown-panel .payment-overview ul {
+    align-self: stretch;
+  }
+
+  .sales-breakdown-panel .payment-overview li {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 4px;
+  }
+}
+
+.money-period-filter { margin-block: 12px; }
+.money-period-filter fieldset {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.money-period-filter label { display: grid; gap: 4px; }
+.money-period-filter input {
+  min-height: 42px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid var(--ln);
+  border-radius: 8px;
+  background: var(--sf);
+  color: var(--ink);
+}
+@media (max-width: 760px) {
+  .shell .money-page :is(.money-methods, .money-insights) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .shell .money-page :is(.money-method, .money-insight) {
+    min-width: 0;
+    min-height: 0;
+    padding: 9px;
+  }
+  .shell .money-page .money-insight { flex-wrap: wrap; gap: 5px; }
+  .money-period-filter label { flex: 1 1 130px; }
+}
+
+@media (max-width: 760px) {
+  .money-page :is(.payments-panel, .movements-panel) .table-scroll {
+    overflow-x: auto;
+  }
+
+  .money-page :is(.payments-panel, .movements-panel) table {
+    min-width: 56rem;
+  }
+
+  .money-page :is(.payments-panel, .movements-panel) :is(th, td) {
+    padding: 9px 14px;
+  }
+
+  .money-page :is(.payments-panel, .movements-panel) th {
+    text-align: center;
+  }
+
+  .money-page .payments-panel :is(th, td):is(:nth-child(3), :nth-child(8)),
+  .money-page .movements-panel :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(8)) {
+    min-width: 10rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 760px) {
+  .shell .hotel-page :is(.hotel-kpis, .room-status-grid, .movement-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .hotel-page .hotel-kpis article {
+    min-width: 0;
+    min-height: 0;
+    flex-wrap: wrap;
+    padding: 10px;
+    gap: 6px;
+  }
+}
+
+.management-reservation { margin-block: 12px; }
+.management-reservation form {
+  padding: 12px;
+  border: 1px solid var(--ln);
+  border-radius: 10px;
+  background: var(--sf);
+}
+.management-reservation fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+.management-reservation fieldset.management-reservation-rooms {
+  grid-column: 1 / -1;
+  max-height: 210px;
+  overflow: auto;
+}
+.management-reservation label { display: grid; gap: 4px; }
+.management-reservation-rooms label { display: flex; align-items: center; min-height: 36px; }
+.management-reservation :is(button, input:not([type="checkbox"])) {
+  min-height: 42px;
+  padding: 6px 10px;
+  border: 1px solid var(--ln);
+  border-radius: 8px;
+}
+.management-reservation input:not([type="checkbox"]) { width: 100%; background: var(--sf); color: var(--ink); }
+.management-reservation .management-reservation-primary {
+  background: var(--gold-gradient);
+  color: #171006;
+  font-weight: 700;
+}
+
+@media (max-width: 760px) {
+  .shell .reservations-filters.reservation-calendar-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reservations-filters .reservation-search { grid-column: 1 / -1; }
+  .reservations-filters .reservation-calendar :is(input, select) { width: 100%; min-width: 0; }
+  .shell .reservations-kpis article { min-width: 0; padding: 9px; gap: 6px; }
+}
+
+@media (max-width: 760px) {
+  .shell .kitchen-page :is(.kitchen-kpis, .kitchen-performance, .kitchen-stations) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .kitchen-page .kitchen-kpi {
+    min-height: 0;
+    gap: 7px;
+    padding: 10px;
+  }
+
+  .kitchen-page .kitchen-kpi > svg {
+    width: 31px;
+    height: 31px;
+    flex: none;
+    padding: 6px;
+  }
+
+  .kitchen-page .kitchen-performance > div {
+    padding: 8px;
+    gap: 6px;
+  }
+
+  .kitchen-page .kitchen-heading form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
+@media (min-width: 440px) and (max-width: 760px) {
+  .shell .kitchen-page .kitchen-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .kitchen-page .kitchen-ticket > header {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .kitchen-page .kitchen-empty {
+    min-height: 105px;
+    padding: 8px;
+    text-align: center;
+  }
+}
+
+@media (max-width: 760px) {
+  .shell .laundry-page .laundry-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .laundry-page .laundry-kpi {
+    min-height: 0;
+    padding: 10px;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .laundry-page .laundry-kpi > svg {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    padding: 6px;
+  }
+}
+
+@media (min-width: 440px) and (max-width: 760px) {
+  .shell .laundry-page .laundry-bottom {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .laundry-page .laundry-bottom article:last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .shell .hall-page .hall-kpis,
+  .hall-new-booking > form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .hall-new-booking > form input {
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+  }
+
+  .hall-new-booking > form > :is(button, [role="status"]) {
+    grid-column: 1 / -1;
+  }
+
+  .shell .hall-page .hall-kpi {
+    min-height: 0;
+    flex-wrap: wrap;
+    padding: 10px;
+    gap: 7px;
+  }
+
+  .hall-page .hall-kpi > svg {
+    width: 32px;
+    height: 32px;
+    flex: none;
+    padding: 6px;
+  }
+}
+
+@media (max-width: 760px) {
+  .shell .bar-page .bar-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .bar-page .bar-kpi {
+    min-height: 0;
+    padding: 10px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .bar-page .bar-kpi > svg {
+    width: 28px;
+    height: 28px;
+    flex: none;
+  }
+
+  .bar-page .bar-kpi strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .shell .bar-page .bar-heading form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .bar-page .bar-heading button {
+    white-space: nowrap;
+    color: #171006;
+  }
+}
+
+@media (max-width: 760px) {
+  .shell .stock-page :is(.stock-kpis, .stock-actions) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .stock-page .stock-kpi {
+    min-height: 0;
+    padding: 10px;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .stock-page .stock-kpi > svg {
+    width: 28px;
+    height: 28px;
+    flex: none;
+  }
+
+  .shell .stock-page .stock-heading form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .stock-page .stock-heading select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .stock-page .stock-heading button {
+    white-space: nowrap;
+    color: #171006;
+  }
+}
+
+@media (max-width: 760px) {
+  .shell .purchasing-page :is(.purchase-fields, .supplier-editor) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .purchasing-page .purchase-fields label:has(textarea),
+  .purchasing-page .item-grid label:first-child,
+  .purchasing-page .item-grid .line-estimate {
+    grid-column: 1 / -1;
+  }
+
+  .purchasing-page .purchase-fields :is(input, select, textarea),
+  .purchasing-page .supplier-editor input {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+
+  .purchasing-page .purchase-fields .supplier-button {
+    align-self: end;
+    min-height: 42px;
+    padding-inline: 8px;
+  }
+}
+
+@media (max-width: 760px) {
+  .shell .reconciliation-page .reconciliation-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .reconciliation-page .reconciliation-kpi {
+    padding: 10px;
+    min-height: 0;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .reconciliation-page .reconciliation-kpi > svg {
+    width: 30px;
+    height: 30px;
+    flex: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .shell .reports-page .reports-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .reports-page .reports-kpi {
+    min-height: 0;
+    padding: 10px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 760px) {
+  .shell .reports-page .reports-grid,
+  .shell .reports-page .reports-insights {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .reports-page .reports-panel:is(.wide, :only-child, :has(> .reports-trend, > .reports-donut, > .reports-bars.vertical, > .occupancy)) {
+    grid-column: 1 / -1;
+  }
+
+  .shell .reports-page .reports-panel,
+  .shell .reports-page .reports-insights > div {
+    padding: 9px;
+  }
+
+  .shell .reports-page .reports-insights > div {
+    min-height: 0;
+  }
+
+  .reports-page .reports-panel > header {
+    gap: 5px;
+  }
+
+  .reports-page .reports-panel > header > svg {
+    width: 16px;
+  }
+
+  .reports-page .reports-donut {
+    min-height: 0;
+  }
+
+  .reports-page .occupancy {
+    min-height: 0;
+    gap: 10px;
+  }
+
+  .reports-page .occupancy ul {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .reports-page .reports-panel .table-scroll {
+    overflow-x: auto;
+  }
+}
+
+@media (min-width: 440px) and (max-width: 760px) {
+  .reports-page .occupancy {
+    flex-direction: row;
+  }
+
+  .reports-page .occupancy > div {
+    width: 120px;
+    flex: none;
+  }
+
+  .reports-page .occupancy > div::before {
+    width: 78px;
+  }
+}
+
+@media (max-width: 760px) {
+  .shell .staff-page :is(.owner-staff-tabs, .staff-kpis, .st8-form-grid),
+  .shell .staff-page .staff-list form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .staff-page .owner-staff-tabs a,
+  .shell .staff-page .staff-kpi {
+    padding: 9px;
+    gap: 6px;
+    min-height: 0;
+  }
+
+  .shell .staff-page .staff-kpi {
+    flex-wrap: wrap;
+  }
+
+  .shell .staff-page .staff-kpi > svg,
+  .shell .staff-page .owner-staff-tabs a > svg {
+    width: 24px;
+    flex: none;
+  }
+
+  .shell .staff-page .staff-list form > label,
+  .shell .staff-page .st8-form-grid > :is(fieldset, details) {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .reservations-page :is(.occupancy-list, .guest-movements) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    padding: 8px;
+  }
+
+  .reservations-page :is(.occupancy-list, .guest-movements) > div {
+    min-width: 0;
+    padding: 8px;
+    border: 1px solid var(--ln);
+    border-radius: 8px;
+  }
+
+  .reservations-page .occupancy-list > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px;
+  }
+
+  .reservations-page .occupancy-list :is(i, mark) {
+    grid-column: 1 / -1;
+  }
+
+  .reservations-page .guest-movements > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px;
+  }
+
+  .reservations-page .guest-movements svg {
+    width: 25px;
+    height: 25px;
+    grid-column: 1;
+  }
+
+  .reservations-page .guest-movements span {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .reservations-page .guest-movements strong {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+@media (max-width: 760px) {
+  .shell .approvals-page :is(.approval-kpis, .approval-tabs) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .shell .approvals-page .approval-kpis {
+    gap: 8px;
+  }
+
+  .shell .approvals-page .approval-kpi {
+    min-height: 0;
+    flex-wrap: wrap;
+    gap: 7px;
+    padding: 10px;
+  }
+
+  .approvals-page .approval-kpi > svg {
+    width: 28px;
+    height: 28px;
+    flex: none;
+  }
+
+  .approvals-page .approval-tabs button {
+    padding: 8px;
+    min-height: 42px;
+    border-bottom: 1px solid var(--ln);
+  }
+}
+
+@media (max-width: 760px) {
+  .shell .audit-page :is(.audit-kpis, .audit-filters) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .shell .audit-page .audit-kpi {
+    min-height: 0;
+    padding: 10px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .audit-page .audit-kpi > svg {
+    width: 28px;
+    height: 28px;
+    flex: none;
+  }
+
+  .audit-page .audit-filters > :is(label, select[name="status"]) {
+    grid-column: 1 / -1;
+  }
+
+  .audit-page .audit-filters select {
+    width: 100%;
+  }
+}

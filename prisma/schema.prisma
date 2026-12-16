@@ -221,6 +221,7 @@ enum DiscrepancyRule {
   WASTE_REVIEW
   REMAKE_REVIEW
   SYNC_CONFLICT
+  INGREDIENT_EARLY_STOCKOUT
 }
 
 enum VarianceRespondentStatus {
@@ -336,12 +337,18 @@ model Property {
   name                    String
   currency                String                   @default("NGN")
   timezone                String                   @default("Africa/Lagos")
+  latitude                Float?
+  longitude               Float?
+  locationAccuracyMetres  Float?
   outlets                 Outlet[]
   users                   User[]
   roomTypes               RoomType[]
   guests                  Guest[]
   products                Product[]
   notifications           Notification[]
+  stockValuations         StockValuation[]
+  expenses                DailyExpense[]
+  assets                  PropertyAsset[]
   auditLogs               AuditLog[]
   suppliers               Supplier[]
   goodsReceipts           GoodsReceipt[]
@@ -364,6 +371,9 @@ model Property {
   updatedAt               DateTime                 @updatedAt
   operationalEvents       OperationalEvent[]
   laundryServiceRates     LaundryServiceRate[]
+  carWashServices         CarWashService[]
+  carWashSupplies         CarWashSupply[]
+  carWashHandovers        CarWashHandover[]
 }
 
 model Hall {
@@ -392,6 +402,7 @@ model HallBooking {
   eventName     String
   clientName    String
   clientPhone   String?
+  clientEmail   String?
   startsAt      DateTime
   endsAt        DateTime
   bookingMinor  BigInt
@@ -436,6 +447,7 @@ model HallPayment {
   hallBooking   HallBooking @relation(fields: [hallBookingId], references: [id], onDelete: Cascade)
   amountMinor   BigInt
   receivedAt    DateTime    @default(now())
+  paymentTimeRecorded Boolean @default(false)
 
   @@index([hallBookingId, receivedAt])
 }
@@ -882,9 +894,11 @@ model Room {
   outlet       Outlet            @relation(fields: [outletId], references: [id])
   roomType     RoomType          @relation(fields: [roomTypeId], references: [id])
   number       String
+  displayName  String?
   status       RoomStatus        @default(AVAILABLE)
   version      Int               @default(0)
   reservations Reservation[]
+  roomServiceQrToken String? @unique
   serviceState RoomServiceState?
   tasks        OperationalTask[]
 
@@ -917,6 +931,10 @@ model Reservation {
   checkOutAt       DateTime
   actualCheckInAt  DateTime?
   actualCheckOutAt DateTime?
+  roomServiceStaffId String?
+  roomServicePinNonce String?
+  roomServicePinFailures Int @default(0)
+  roomServicePinLockedUntil DateTime?
   orders           Order[]
   tasks            OperationalTask[]
   version          Int               @default(0)
@@ -964,6 +982,8 @@ model Product {
 }
 
 model Order {
+  debt                     OrderDebt?
+  carWash                  CarWashJob?
   id                       String              @id @default(cuid())
   reference                String              @unique
   idempotencyKey           String              @unique
@@ -1009,6 +1029,18 @@ model Order {
   @@index([outletId, status, completedAt])
   @@index([staffId, createdAt])
   @@index([hallBookingId, createdAt])
+}
+
+model OrderDebt {
+  orderId      String   @id
+  order        Order    @relation(fields: [orderId], references: [id])
+  customerName String
+  phone        String
+  email        String?
+  promisedDate DateTime @db.Date
+  recordedAt   DateTime @default(now())
+
+  @@index([recordedAt])
 }
 
 model RoomServiceState {
@@ -1351,6 +1383,7 @@ model Payment {
   method         PaymentMethod
   status         PaymentStatus  @default(RECORDED)
   amountMinor    BigInt
+  terminalReference String?
   verifiedAt     DateTime?
   settledAt      DateTime?
   refunds        Refund[]
@@ -1359,6 +1392,7 @@ model Payment {
 
   @@index([outletId, status, createdAt])
   @@index([method, status, createdAt])
+  @@unique([outletId, terminalReference])
 }
 
 model Refund {
@@ -1377,6 +1411,7 @@ model Refund {
 
 model InventoryItem {
   id           String          @id @default(cuid())
+  archivedAt   DateTime?
   outletId     String
   productId    String
   outlet       Outlet          @relation(fields: [outletId], references: [id])
@@ -1386,9 +1421,17 @@ model InventoryItem {
   unit         String
   version      Int             @default(0)
   movements    StockMovement[]
+  portionProductIds String[] @default([])
+  portionsPerUnit   Decimal? @db.Decimal(14, 6)
+  alertPercentage   Int?
+  expectedPortions  Decimal  @default(0) @db.Decimal(18, 6)
+  servedPortions    Decimal  @default(0) @db.Decimal(18, 6)
+  portionAlertSent  Boolean  @default(false)
+  yieldRun          Int      @default(0)
 
   @@unique([outletId, productId])
   @@index([outletId, quantity])
+  @@index([portionProductIds], type: Gin)
 }
 
 model StockMovement {
@@ -1404,6 +1447,9 @@ model StockMovement {
   type            StockMovementType
   quantity        Decimal           @db.Decimal(14, 3)
   reason          String?
+  purchaseCostMinor BigInt?
+  countedQuantity Decimal? @db.Decimal(14, 3)
+  recordedUnit    String?
   createdAt       DateTime          @default(now())
 
   @@index([inventoryItemId, createdAt])
@@ -1602,8 +1648,164 @@ model AuditLog {
   ipAddress    String?
   hash         String?
   previousHash String?
+  actorName    String?
+  actorRole    Role?
   createdAt    DateTime @default(now())
 
   @@index([propertyId, createdAt])
   @@index([userId, createdAt])
+}
+
+enum CarWashStage {
+  QUEUED
+  WASHING
+  READY
+  COLLECTED
+}
+
+enum CarWashResource {
+  FUEL
+  LIQUID_WASH
+  ENGINE_OIL
+}
+
+enum CarWashStockAction {
+  PURCHASE
+  COUNT
+  OIL_CHANGE
+}
+
+model CarWashService {
+  id          String   @id @default(cuid())
+  propertyId  String
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  name        String
+  priceMinor  BigInt
+  active      Boolean  @default(true)
+  @@unique([propertyId, name])
+}
+
+model CarWashJob {
+  orderId       String       @id
+  order         Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  vehicleType   String
+  vehicleRef    String
+  serviceName   String
+  stage         CarWashStage @default(QUEUED)
+  stageAt       DateTime     @default(now())
+  @@index([stage])
+}
+
+model CarWashSupply {
+  propertyId  String
+  property    Property       @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  resource    CarWashResource
+  litres      Decimal        @default(0) @db.Decimal(12, 3)
+  alertLitres Decimal?       @db.Decimal(12, 3)
+  entries     CarWashStockEntry[]
+  @@id([propertyId, resource])
+}
+
+model CarWashStockEntry {
+  id          String             @id @default(cuid())
+  propertyId  String
+  resource    CarWashResource
+  supply      CarWashSupply      @relation(fields: [propertyId, resource], references: [propertyId, resource], onDelete: Cascade)
+  type        CarWashStockAction
+  litres      Decimal            @db.Decimal(12, 3)
+  balance     Decimal            @db.Decimal(12, 3)
+  costMinor   BigInt?
+  paidFromTill Boolean            @default(false)
+  note        String?
+  recordedAt  DateTime           @default(now())
+  @@index([propertyId, recordedAt])
+}
+
+model CarWashHandover {
+  propertyId     String
+  property       Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  day            String
+  cashMinor      BigInt
+  nonCashMinor   BigInt
+  tillCostsMinor BigInt
+  countedMinor   BigInt
+  submittedAt    DateTime @default(now())
+  receivedMinor  BigInt?
+  confirmedAt    DateTime?
+
+  @@id([propertyId, day])
+}
+
+model DailyExpense {
+  id          String   @id @default(cuid())
+  propertyId  String
+  property    Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+  outlet      String?
+  amountMinor BigInt
+  description String
+  reason      String
+  recordedBy  String
+  recordedAt  DateTime @default(now())
+
+  @@index([propertyId, recordedAt])
+}
+
+model StockValuation {
+  propertyId String
+  outlet     String
+  day        String
+  valueMinor BigInt
+  recordedAt DateTime @updatedAt
+  property   Property @relation(fields: [propertyId], references: [id], onDelete: Cascade)
+
+  @@id([propertyId, outlet, day])
+}
+
+model PropertyAsset {
+  id         String   @id @default(cuid())
+  propertyId String
+  property   Property @relation(fields: [propertyId], references: [id])
+  name       String
+  category   String?
+  unit       String
+  tag        String?
+  notes      String?
+  archivedAt DateTime?
+  balances   AssetBalance[]
+  movements  AssetMovement[]
+
+  @@unique([propertyId, tag])
+  @@index([propertyId, name])
+}
+
+model AssetBalance {
+  id        String        @id @default(cuid())
+  assetId   String
+  asset     PropertyAsset @relation(fields: [assetId], references: [id])
+  location  String
+  condition String
+  quantity  Int
+  version   Int           @default(0)
+
+  @@unique([assetId, location, condition])
+}
+
+model AssetMovement {
+  id           String        @id
+  assetId      String
+  asset        PropertyAsset @relation(fields: [assetId], references: [id])
+  actorName    String
+  actorId      String
+  kind         String
+  fromLocation String?
+  toLocation   String
+  fromCondition String?
+  toCondition   String
+  quantity      Int
+  beforeCount   Int?
+  afterCount    Int?
+  reason        String?
+  createdAt     DateTime      @default(now())
+
+  @@index([assetId, createdAt])
 }

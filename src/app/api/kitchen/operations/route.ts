@@ -15,7 +15,7 @@ import {
 const count = z.number().int().min(0).max(9999);
 const schema = z.object({
   eventId: z.string().uuid(),
-  verificationToken: z.string().min(20),
+  verificationToken: z.string().min(20).optional(),
   deviceId: z.string().trim().min(1).max(80),
   action: z.enum(["ACCEPT", "PREPARE", "PRODUCTION", "ISSUE", "READY", "COLLECT", "KITCHEN_ONLY"]),
   orderId: z.string().trim().min(1).optional(),
@@ -29,6 +29,7 @@ const schema = z.object({
   remakes: count.optional(),
   waste: count.optional(),
   issued: count.optional(),
+  quantities: z.array(z.object({ itemId: z.string().trim().min(1), quantity: count })).max(50).optional(),
 }).superRefine((input, context) => {
   const required = (value: unknown, path: string) => {
     if (value === undefined) context.addIssue({ code: "custom", path: [path], message: `${path} is required` });
@@ -48,6 +49,9 @@ const schema = z.object({
     required(input.itemId, "itemId");
     required(input.issued, "issued");
   }
+  if (input.quantities && (!["READY", "COLLECT"].includes(input.action) || new Set(input.quantities.map(item => item.itemId)).size !== input.quantities.length)) {
+    context.addIssue({ code: "custom", path: ["quantities"], message: "Provide one quantity per item." });
+  }
 });
 const headers = { "Cache-Control": "private, no-store" };
 
@@ -65,6 +69,7 @@ function operationHash(input: z.infer<typeof schema>) {
     remakes: input.remakes ?? null,
     waste: input.waste ?? null,
     issued: input.issued ?? null,
+    ...(input.quantities ? { quantities: input.quantities } : {}),
   })).digest("hex");
 }
 
@@ -86,19 +91,26 @@ function safeError(error: unknown) {
     ISSUED_QUANTITY_REASON_REQUIRED: "Explain the difference between the server order and the Kitchen-issued quantity.",
     IDEMPOTENCY_KEY_REUSED: "This saved action identifier was already used for different details.",
     KITCHEN_VERIFICATION_REPLAY: "Verify your Staff ID and PIN again for this action.",
+    KITCHEN_ACCEPTANCE_REQUIRED: "This action requires a ticket accepted at this Kitchen Station by an active Kitchen employee.",
   } as Record<string, string>)[code] ?? "The Kitchen action could not be saved. Refresh the board and try again.";
 }
 
 export async function POST(request: Request) {
-  const context = await getKitchenContext();
+  let context;
+  try { context = await getKitchenContext(); }
+  catch {
+    return NextResponse.json({ error: "The Kitchen Station couldn’t verify its session. Try again in a moment." }, { status: 503, headers });
+  }
   if (!context) return NextResponse.json({ error: "Sign in at the Kitchen Station first." }, { status: 403, headers });
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Check the Kitchen action details." }, { status: 400, headers });
   const input = parsed.data;
 
-  let proof;
+  const requiresPin = ["ACCEPT", "ISSUE", "COLLECT", "KITCHEN_ONLY"].includes(input.action);
+  let proof: Awaited<ReturnType<typeof verifyKitchenVerification>> | undefined;
   try {
-    proof = await verifyKitchenVerification(input.verificationToken, {
+    if (requiresPin && !input.verificationToken) throw new Error("KITCHEN_VERIFICATION_REQUIRED");
+    if (input.verificationToken) proof = await verifyKitchenVerification(input.verificationToken, {
       stationAccountId: context.station.id,
       propertyId: context.station.propertyId,
       deviceId: input.deviceId,
@@ -110,20 +122,27 @@ export async function POST(request: Request) {
   const digest = operationHash(input);
   try {
     const result = await prisma.$transaction(async transaction => {
+      const acceptance = proof ? null : await transaction.productionEvent.findFirst({
+        where: { propertyId: context.station.propertyId, department: "KITCHEN", type: "ACCEPTED", orderId: input.orderId!, stationAccountId: context.station.id },
+        orderBy: { occurredAt: "desc" },
+        select: { id: true, employeeId: true },
+      });
+      const employeeId = proof?.employeeId ?? acceptance?.employeeId;
+      if (!employeeId) throw new Error("KITCHEN_ACCEPTANCE_REQUIRED");
       const employee = await transaction.user.findFirst({
         where: {
-          id: proof.employeeId,
+          id: employeeId,
           propertyId: context.station.propertyId,
           active: true,
           role: { in: ["STAFF", "MANAGER"] },
-          transactionPinVersion: proof.pinVersion,
+          ...(proof ? { transactionPinVersion: proof.pinVersion } : {}),
           OR: [{ permissions: { has: "kitchen.record_production" } }, { permissions: { has: "*" } }],
           NOT: { permissions: { hasSome: ["pos.login", "kitchen.station"] } },
           outlets: { some: { outletId: context.outlet.id, outlet: { propertyId: context.station.propertyId } } },
         },
         select: { id: true, name: true, staffId: true },
       });
-      if (!employee) throw new Error("KITCHEN_VERIFICATION_REPLAY");
+      if (!employee) throw new Error(proof ? "KITCHEN_VERIFICATION_REPLAY" : "KITCHEN_ACCEPTANCE_REQUIRED");
 
       const previous = await transaction.auditLog.findUnique({ where: { id: input.eventId } });
       if (previous) {
@@ -138,7 +157,7 @@ export async function POST(request: Request) {
         }
         return { ok: true, duplicate: true };
       }
-      if (await transaction.auditLog.findFirst({
+      if (proof && await transaction.auditLog.findFirst({
         where: {
           propertyId: context.station.propertyId,
           after: { path: ["verificationId"], equals: proof.verificationId },
@@ -153,7 +172,7 @@ export async function POST(request: Request) {
         deviceId: input.deviceId,
       };
       const attribution = {
-        verificationId: proof.verificationId,
+        ...(proof ? { verificationId: proof.verificationId } : { acceptanceEventId: acceptance!.id }),
         stationAccountId: context.station.id,
         stationId: context.station.staffId,
         deviceId: input.deviceId,
@@ -205,7 +224,7 @@ export async function POST(request: Request) {
           items: { select: { id: true, destination: true } },
         },
       });
-      if (!order || ["COMPLETED", "CANCELLED", "VOIDED"].includes(order.status)) throw new Error("PRODUCTION_TICKET_NOT_FOUND");
+      if (!order || ["DRAFT", "CANCELLED", "VOIDED"].includes(order.status)) throw new Error("PRODUCTION_TICKET_NOT_FOUND");
 
       let auditAction = "KITCHEN_STAGE";
       let description: string = input.action;
@@ -245,6 +264,20 @@ export async function POST(request: Request) {
         auditAction = "RECORD_KITCHEN_ISSUE";
         description = `Kitchen issue quantity recorded for ${order.reference}`;
       } else {
+        for (const entry of input.quantities ?? []) {
+          if (!order.items.some(item => item.id === entry.itemId && item.destination === "KITCHEN")) throw new Error("WRONG_PRODUCTION_DEPARTMENT");
+          const base = { operationId: input.eventId, orderId: order.id, itemId: entry.itemId, department: "KITCHEN" as const, reason: input.text };
+          if (input.action === "COLLECT") {
+            const earlierIssue = await transaction.productionEvent.findFirst({
+              where: { propertyId: context.station.propertyId, orderId: order.id, orderItemId: entry.itemId, department: "KITCHEN", type: "ISSUED" },
+              select: { id: true },
+            });
+            if (earlierIssue) throw new Error("PRODUCTION_TICKET_CHANGED");
+            await recordItemIssue(transaction, actor, { ...base, quantity: entry.quantity });
+          } else if (entry.quantity > 0) {
+            await recordItemProduction(transaction, actor, { ...base, values: { received: 0, prepared: entry.quantity, rejected: 0, extra: 0, remake: 0, waste: 0 } });
+          }
+        }
         const next = input.action === "ACCEPT"
           ? "ACCEPTED"
           : input.action === "PREPARE"
@@ -283,6 +316,7 @@ export async function POST(request: Request) {
           remakes: input.remakes ?? null,
           waste: input.waste ?? null,
           issued: input.issued ?? null,
+          ...(input.quantities ? { quantities: input.quantities } : {}),
           reasonRecorded: Boolean(input.text),
           originalOrderingEmployeeId: order.staffId,
           ...attribution,
@@ -296,7 +330,7 @@ export async function POST(request: Request) {
     }
     return NextResponse.json(result, { headers });
   } catch (error) {
-    const verificationError = error instanceof Error && error.message === "KITCHEN_VERIFICATION_REPLAY";
+    const verificationError = error instanceof Error && ["KITCHEN_VERIFICATION_REPLAY", "KITCHEN_ACCEPTANCE_REQUIRED"].includes(error.message);
     return NextResponse.json({ error: safeError(error) }, { status: verificationError ? 403 : 400, headers });
   }
 }

@@ -11,7 +11,7 @@ export const DUTIES = [
 ] as const;
 
 export async function getStaffShiftSetup() {
-  const session = await auth();
+  const session = await auth("staff");
   const id = (session?.user as { id?: string } | undefined)?.id;
   if (!id || id === "local-owner") return null;
   const user = await prisma.user.findUnique({ where: { id }, select: { id: true, name: true, staffId: true, role: true, active: true, permissions: true, outlets: { select: { outlet: { select: { id: true, name: true, type: true, code: true } } } } } });

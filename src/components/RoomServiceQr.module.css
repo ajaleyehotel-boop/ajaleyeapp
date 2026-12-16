@@ -1,0 +1,47 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.table th, .table td {
+  padding: 12px;
+  border-bottom: 1px solid var(--ln, #33505d);
+  vertical-align: top;
+}
+.table tbody th { white-space: nowrap; }
+.code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.preview {
+  width: 176px;
+  height: 176px;
+  display: grid;
+  place-items: center;
+  color: #111;
+  background: #fff;
+}
+.preview img {
+  width: 176px;
+  height: 176px;
+  image-rendering: pixelated;
+}
+.preview span { padding: 10px; text-align: center; font-size: .85rem; }
+.controls { display: grid; gap: 8px; }
+.actions, .stay {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.actions a, .actions button, .stay button, .stay select {
+  padding: 6px 10px;
+  border: 1px solid var(--ln, #54717c);
+  border-radius: 6px;
+}
+.actions .download { color: #211502; background: #ffd16a; border-color: #ffd16a; font-weight: 700; }
+.actions button:disabled { opacity: .5; }
+.confirm { padding: 8px; border: 1px solid var(--ln, #54717c); border-radius: 6px; }
+.controls p { margin: 4px 0; }

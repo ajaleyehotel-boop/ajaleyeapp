@@ -1,2 +1,3 @@
-import { StaffRemainingRoute } from "@/components/StaffRemainingRoute";
-export default function Page(){return <StaffRemainingRoute section="hall"/>}
+import { redirect } from "next/navigation";
+
+export default function Page() { redirect("/staff/home"); }

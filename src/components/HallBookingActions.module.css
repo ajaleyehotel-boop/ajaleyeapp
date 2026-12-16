@@ -1,0 +1,102 @@
+.form {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 14px;
+}
+.form label {
+  display: grid;
+  gap: 4px;
+}
+.form input, .form select, .form button {
+  border: 1px solid #54717c;
+  border-radius: 6px;
+  padding: 7px;
+  background: var(--sf2, #0e242d);
+  color: var(--ink, #fff);
+}
+.form input[type="checkbox"] { width: auto; }
+.form .checkbox { display: flex; align-items: center; }
+.form button { border-color: #d6a747; }
+.form span { flex-basis: 100%; }
+.actions summary { cursor: pointer; }
+.actions form { min-width: 220px; }
+
+.editBooking > .form,
+.bookingPayment > .form {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
+  gap: 12px 8px;
+  min-width: 0;
+}
+.editBooking > .form label,
+.editBooking > .form input,
+.bookingPayment > .form :is(label, input, select) {
+  min-width: 0;
+}
+.editBooking > .form input { width: 100%; }
+.bookingPayment > .form :is(input:not([type="checkbox"]), select) { width: 100%; }
+.editBooking > .form > :is(p, span, button) { grid-column: 1 / -1; }
+.bookingPayment > .form > :is(.checkbox, span, button) { grid-column: 1 / -1; }
+.paymentButtons {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: min(100%, 360px);
+}
+.paymentButtons button { min-height: 44px; }
+.editBooking > .form > button,
+.bookingPayment > .form > button {
+  justify-self: start;
+  min-height: 44px;
+}
+
+.periodTotals, .pager {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.periodTotals { gap: 24px; margin: 0; }
+.periodTotals dd { margin: 0; font-weight: 700; }
+.pager { justify-content: center; touch-action: pan-y pinch-zoom; }
+.pager button { padding: 6px 12px; border: 1px solid #54717c; border-radius: 6px; }
+.pager button:disabled { opacity: .5; }
+.empty { padding: 14px; }
+
+@media (max-width: 760px) {
+  .bookingPayment > .form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  :global(#hall-booking-controls) > p {
+    padding-inline: 14px;
+  }
+
+  :global(#hall-booking-controls) > .form {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
+    gap: 12px 8px;
+  }
+
+  :global(#hall-booking-controls) > .form input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  :global(#hall-booking-controls) > .form > :is(p, span, button) {
+    grid-column: 1 / -1;
+  }
+
+  :global(#hall-booking-controls) > .form > p {
+    margin: 0;
+  }
+
+  :global(#hall-booking-controls) > .form > button {
+    min-height: 44px;
+    justify-self: start;
+  }
+}

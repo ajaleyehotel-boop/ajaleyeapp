@@ -1,0 +1,141 @@
+.panel {
+  margin-top: 18px;
+  padding: clamp(16px, 2vw, 24px);
+}
+
+.heading {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  margin-bottom: 16px;
+}
+
+.heading h2,
+.empty h3,
+.empty p,
+.activity p {
+  margin: 0;
+}
+
+.heading a {
+  color: var(--gold);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.sections {
+  display: grid;
+  gap: 12px;
+}
+
+.group,
+.empty {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  min-width: 0;
+}
+
+.group summary,
+.empty {
+  padding: 14px 16px;
+}
+
+.group summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.count {
+  margin-inline-start: 12px;
+}
+
+.count,
+.empty p,
+.table small,
+.activity small {
+  color: var(--muted);
+  font-size: .88rem;
+}
+
+.empty p {
+  margin-top: 5px;
+}
+
+.empty h3 {
+  font-size: 1rem;
+}
+
+.table {
+  overflow-x: auto;
+}
+
+.table table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 48rem;
+  text-align: left;
+}
+
+.table :is(th, td) {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+
+.table thead th {
+  text-align: center;
+}
+
+.table :is(th, td):nth-child(3) {
+  min-width: 13rem;
+}
+
+.table small {
+  display: block;
+  margin-top: 4px;
+}
+
+.activity {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.activity li {
+  padding: 12px 16px;
+  border-top: 1px solid var(--border);
+}
+
+.activity small {
+  display: block;
+  margin-top: 5px;
+}
+
+.swipeList {
+  touch-action: pan-y pinch-zoom;
+}
+
+.activityPager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+  padding: 10px 12px;
+}
+
+.activityPager button {
+  min-height: 36px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 4px 9px;
+  color: inherit;
+}
+
+.activityPager button:disabled {
+  opacity: .5;
+}

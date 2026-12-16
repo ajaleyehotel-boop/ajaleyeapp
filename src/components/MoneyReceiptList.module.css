@@ -1,0 +1,33 @@
+.receipts {
+  scroll-margin-top: 95px;
+}
+
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 12px;
+  touch-action: pan-y;
+}
+
+.pagination button {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid #ab8546;
+  border-radius: 8px;
+  color: inherit;
+}
+
+.pagination button:disabled { opacity: .45; }
+
+@media (max-width: 760px) {
+  .receipts { touch-action: pan-y; }
+  .receipts table { display: block; min-width: 0; }
+  .receipts thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .receipts tbody { display: grid; gap: 12px; }
+  .receipts tr { display: grid; border: 1px solid #53636c; border-radius: 8px; }
+  .receipts td { display: flex; justify-content: space-between; gap: 10px; text-align: right; white-space: normal; overflow-wrap: anywhere; }
+  .receipts td::before { content: attr(data-label); font-weight: 600; text-align: left; }
+}

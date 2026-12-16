@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Reset Staff PIN" };
 
 export default async function KitchenPinResetPage() {
   const context = await requireKitchenContext();
-  return <KitchenShell context={context} title="Reset Staff PIN">
+  return <KitchenShell context={context} title="Reset Staff PIN" description="Help a Kitchen employee reset their verification PIN.">
     <StaffPinResetPage showLockCard={false}/>
   </KitchenShell>;
 }

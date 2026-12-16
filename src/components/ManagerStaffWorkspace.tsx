@@ -17,6 +17,7 @@ import {
   X,
 } from "lucide-react";
 import { StaffAdministration } from "@/components/StaffAdministration";
+import { EmployeeAccessActions } from "@/components/EmployeeAccessActions";
 import type { ManagerStaffData, ManagerStaffMember } from "@/lib/manager-staff";
 
 const pretty = (value: string) => value
@@ -27,8 +28,8 @@ const pretty = (value: string) => value
 
 const time = (value: string | null) => value
   ? new Intl.DateTimeFormat("en-NG", {
-      dateStyle: "medium",
-      timeStyle: "short",
+      day: "2-digit", month: "2-digit", year: "numeric",
+      hour: "2-digit", minute: "2-digit",
       timeZone: "Africa/Lagos",
     }).format(new Date(value))
   : "No action recorded today";
@@ -86,7 +87,7 @@ export function ManagerStaffWorkspace({ data }: { data: ManagerStaffData }) {
       </section>
       <footer className="mt-footer"><i/>Data updated live<span>•</span>Staff identities and access only<span>•</span>Every protected action requires Staff ID + four-digit PIN</footer>
     </section>
-    {selected ? <StaffDetail person={selected}/> : <aside className="mt-detail empty"><Users/><h2>No staff account selected</h2><p>Registered staff identities will appear here.</p></aside>}
+    {selected ? <StaffDetail key={selected.id} person={selected}/> : <aside className="mt-detail empty"><Users/><h2>No staff account selected</h2><p>Registered staff identities will appear here.</p></aside>}
   </main>;
 }
 
@@ -113,6 +114,7 @@ function StaffDetail({ person }: { person: ManagerStaffMember }) {
   return <aside className="mt-detail">
     <header><div><h2>Staff Access — {person.name}</h2><p>Identity, assignments and authorized actions.</p></div><X aria-hidden="true"/></header>
     <section className="mt-person"><Users/><span><b>{person.name}</b><small>{person.staffId}</small></span><Status value={person.status} warning={person.status === "INACTIVE"}/></section>
+    {person.status === "ACTIVE" && <EmployeeAccessActions userId={person.id} name={person.name} pinConfigured={person.pinConfigured}/>}
     <dl>
       <dt><Mail/>Email</dt><dd>{person.email}</dd>
       <dt><MapPin/>Service Areas</dt><dd>{person.outlets.join(", ") || "Unassigned"}</dd>

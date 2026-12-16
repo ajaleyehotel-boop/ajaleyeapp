@@ -1,3 +1,5 @@
-import { redirect } from "next/navigation";
+import { ReservationsOverview } from "@/components/ReservationsOverview";
 
-export default function ManagerReservationsAlias() { redirect("/manager/rooms"); }
+export default function ReservationsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return <ReservationsOverview searchParams={searchParams} portal="manager"/>;
+}

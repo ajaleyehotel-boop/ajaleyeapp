@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { ClipboardCheck,ShieldCheck } from "lucide-react";
 const sections={
  orders:["Orders & Service Monitoring","Track property-wide service orders, staff attribution, production history, settlement status and traceable corrections."],
- "bar-lounge":["Indoor Bar & Lounge","Monitor both service areas, preparation, collection, delays, handovers, stock availability and responsible employees without sales values."],
+ "bar-lounge":["Bar Services","Monitor bar services, preparation, collection, delays, handovers, stock availability and responsible employees without sales values."],
  laundry:["Laundry Oversight","Track garments, processing stages, deadlines, delivery, staff custody, damaged or missing items and adjustment requests."],
  hall:["Hall Bookings & Events","Manage the single hotel hall, booking conflicts, setup requirements, assigned staff and operational clearance."],
  "purchase-requests":["Purchase Requests & Suppliers","Prepare quantity-based purchase requests, maintain authorized supplier contacts and follow owner approval through delivery."],

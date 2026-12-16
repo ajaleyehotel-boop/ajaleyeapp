@@ -1,8 +1,10 @@
+import type { Prisma } from "@prisma/client";
+import { deletedAccountDomain } from "@/lib/deleted-account";
 import "server-only";
 
 import { netOrderMinor } from "@/lib/accounting";
 import { requireOwnerFinancialAccess } from "@/lib/authorization";
-import { businessRangeBounds } from "@/lib/date-range";
+import { businessRangeBounds, type BusinessRange } from "@/lib/date-range";
 import { prisma } from "@/lib/prisma";
 
 type StaffRow = {
@@ -36,14 +38,14 @@ const empty = {
   outletOptions: [] as { id: string; name: string }[],
 };
 
-export async function getStaffOverview(filters: { q?: string; role?: string; status?: string; outlet?: string } = {}) {
+export async function getStaffOverview(filters: { q?: string; role?: string; status?: string; outlet?: string } = {}, range: BusinessRange = "month", from?: Date, to?: Date) {
   try {
     const { propertyId } = await requireOwnerFinancialAccess();
-    const month = businessRangeBounds("month");
-    const [users, outlets, audit] = await Promise.all([
-      prisma.user.findMany({
-        where: {
+    const period = businessRangeBounds(range, from, to);
+    const staffWhere: Prisma.UserWhereInput = {
           propertyId,
+          email: { not: { endsWith: deletedAccountDomain } },
+          NOT: { role: "STAFF", permissions: { hasSome: ["pos.login", "kitchen.station", "car-wash.station"] } },
           ...(filters.q ? {
             OR: [
               { name: { contains: filters.q, mode: "insensitive" } },
@@ -56,11 +58,15 @@ export async function getStaffOverview(filters: { q?: string; role?: string; sta
             : {}),
           ...(filters.status === "active" ? { active: true } : filters.status === "inactive" ? { active: false } : {}),
           ...(filters.outlet ? { outlets: { some: { outletId: filters.outlet } } } : {}),
-        },
+        };
+    const hasStaffFilters=Boolean(filters.q||filters.role||filters.status||filters.outlet);
+    const [users, outlets, audit] = await Promise.all([
+      prisma.user.findMany({
+        where: staffWhere,
         include: {
           outlets: { include: { outlet: { select: { id: true, name: true } } } },
           orders: {
-            where: { status: "COMPLETED", completedAt: { gte: month.start, lt: month.end } },
+            where: { status: "COMPLETED", completedAt: { gte: period.start, lt: period.end } },
             select: { totalMinor: true, refunds: { select: { amountMinor: true } } },
           },
         },
@@ -73,7 +79,7 @@ export async function getStaffOverview(filters: { q?: string; role?: string; sta
         orderBy: { name: "asc" },
       }),
       prisma.auditLog.findMany({
-        where: { propertyId, module: { in: ["STAFF", "AUTH", "ORDER", "SERVICE"] } },
+        where: { propertyId, ...(hasStaffFilters?{user:staffWhere}:{}), createdAt: { gte: period.start, lt: period.end }, module: { in: ["STAFF", "AUTH", "ORDER", "SERVICE"] } },
         include: { user: { select: { name: true } } },
         orderBy: { createdAt: "desc" },
         take: 8,

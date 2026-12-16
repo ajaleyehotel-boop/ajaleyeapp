@@ -1,3 +1,4 @@
+import { serviceLocationLabel } from "@/lib/service-location-label";
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { productionTotals } from "@/lib/production-policy";
@@ -122,7 +123,7 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
       createdAt: ticket.order.createdAt.toISOString(),
       location: ticket.order.reservation?.room.number
         ? `Room ${ticket.order.reservation.room.number}`
-        : ticket.order.table?.name ?? ticket.order.serviceLocation ?? "Walk-in",
+        : ticket.order.table?.name ?? serviceLocationLabel(ticket.order.serviceLocation),
       outlet: ticket.order.outlet.name,
       notes: ticket.order.specialRequests,
       originalServer: ticket.order.staff,

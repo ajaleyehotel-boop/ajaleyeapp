@@ -1,5 +1,6 @@
 import "server-only";
 
+import { deletedAccountDomain } from "@/lib/deleted-account";
 import { prisma } from "@/lib/prisma";
 import { safeOperationalSummary } from "@/lib/manager-safe-data";
 
@@ -65,7 +66,7 @@ export async function getManagerStaffData(userId: string): Promise<ManagerStaffD
 
     const [staffRecords, logs] = await Promise.all([
       prisma.user.findMany({
-        where: { propertyId: manager.propertyId, role: "STAFF" },
+        where: { propertyId: manager.propertyId, role: "STAFF", email: { not: { endsWith: deletedAccountDomain } }, NOT: { permissions: { hasSome: ["pos.login", "kitchen.station", "car-wash.station"] } } },
         select: {
           id: true,
           staffId: true,

@@ -3,7 +3,7 @@ import { auth } from "../../auth";
 import { prisma } from "@/lib/prisma";
 
 export async function getStaffHomeData() {
-  const session = await auth();
+  const session = await auth("staff");
   const sessionId = (session?.user as { id?: string } | undefined)?.id;
   if (!sessionId || sessionId === "local-owner") return null;
   const user = await prisma.user.findUnique({

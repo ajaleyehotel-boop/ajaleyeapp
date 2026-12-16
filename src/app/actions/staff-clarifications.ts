@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 const schema = z.object({ caseId: z.string().min(1), explanation: z.string().trim().min(10, "Please provide a clear explanation of at least 10 characters.").max(500) });
 
 export async function submitVarianceExplanation(formData: FormData) {
-  const session = await auth();
+  const session = await auth("staff");
   const userId = (session?.user as { id?: string } | undefined)?.id;
   if (!userId || userId === "local-owner") return;
   const parsed = schema.safeParse({ caseId: formData.get("caseId"), explanation: formData.get("explanation") });

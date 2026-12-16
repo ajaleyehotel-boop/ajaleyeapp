@@ -1,0 +1,123 @@
+.catalogue {
+  scroll-margin-top: 88px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block: 8px;
+}
+
+.catalogue :is(button, input, select) {
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--ln, #53626b);
+  border-radius: 8px;
+  background: var(--sf2, #152530);
+  color: var(--ink, #f7f3ec);
+}
+
+.catalogue button {
+  cursor: pointer;
+}
+
+.catalogue button:disabled {
+  cursor: default;
+  opacity: .55;
+}
+
+.editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr));
+  gap: 12px;
+  padding: 14px;
+  margin-block: 10px;
+  border: 1px solid var(--ln, #53626b);
+  border-radius: 10px;
+}
+
+.editor h3, .editor > .toolbar {
+  grid-column: 1 / -1;
+}
+
+.editor label {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+
+.catalogue td small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.portionItems {
+  max-height: 15rem;
+  overflow-y: auto;
+  min-width: 0;
+  border: 1px solid var(--ln, #53626b);
+  border-radius: 8px;
+  padding: 8px;
+}
+
+.portionItems label {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+
+.portionItems input[type="checkbox"] {
+  min-height: auto;
+}
+
+.catalogue .editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  align-items: start;
+  width: 100%;
+  box-sizing: border-box;
+  gap: 8px;
+  padding: 10px;
+}
+.catalogue .editor h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.catalogue .editor label { min-width: 0; font-size: .85rem; }
+.catalogue .editor :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; }
+.catalogue .editor > .toolbar { margin: 0; }
+.catalogue .editor button[type="button"] { background: var(--sf2, #152530); color: var(--ink, #f7f3ec); }
+.stockOption { grid-column: 1 / -1; font-size: .85rem; }
+.stockOption summary { cursor: pointer; }
+.stockOption label { max-width: 230px; margin-top: 6px; }
+.catalogue table td { white-space: normal; padding: 6px 10px; }
+.catalogue table td .toolbar { margin: 0; }
+
+.pager { touch-action: pan-y pinch-zoom; }
+
+.purchaseHistory {
+  margin-top: 16px;
+  scroll-margin-top: 80px;
+}
+
+.storeItemControls {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 10px;
+  margin-block: 10px;
+}
+
+.storeItemControls > div,
+.storeItemControls label {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.storeItemControls select {
+  width: 100%;
+  min-width: 0;
+}

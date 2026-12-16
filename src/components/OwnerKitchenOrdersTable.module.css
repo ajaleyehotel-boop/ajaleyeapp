@@ -1,0 +1,12 @@
+.views{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0}
+.views a{border:1px solid var(--border);border-radius:8px;padding:9px 12px}
+.views a[aria-current=page]{background:var(--gold);color:#15100a}
+.scroll{overflow:auto}
+.scroll:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.table{width:100%;border-collapse:collapse;text-align:left;font-size:.88rem;min-width:1150px}
+.table caption{text-align:left;padding:14px}
+.table :is(th,td){padding:12px;vertical-align:top;border-top:1px solid var(--border)}
+.table small{display:block;color:var(--muted);margin-top:4px}
+.table ul{margin:0;padding-left:16px;min-width:180px}
+.table li+li{margin-top:8px}
+.empty{margin:0;padding:20px;color:var(--muted)}

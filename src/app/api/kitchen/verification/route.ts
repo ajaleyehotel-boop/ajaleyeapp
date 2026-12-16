@@ -15,8 +15,12 @@ const headers = { "Cache-Control": "private, no-store" };
 const genericError = "Staff ID or PIN is incorrect or temporarily unavailable.";
 
 export async function POST(request: Request) {
-  const context = await getKitchenContext();
-  if (!context) return NextResponse.json({ error: "Sign in at the Kitchen Station first." }, { status: 403, headers });
+  let context;
+  try { context = await getKitchenContext(); }
+  catch {
+    return NextResponse.json({ error: "The Kitchen Station couldn’t verify its session. Try again in a moment." }, { status: 503, headers });
+  }
+  if (!context) return NextResponse.json({ error: "The Kitchen Station session has ended.", code: "KITCHEN_SESSION_REQUIRED" }, { status: 403, headers });
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Enter your Staff ID and four-digit PIN." }, { status: 400, headers });
 

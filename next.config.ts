@@ -1,6 +1,13 @@
 import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  allowedDevOrigins: ["127.0.0.1"],
+  async headers() {
+    return [{ source: "/car-wash/offline-sw.js", headers: [
+      { key: "Service-Worker-Allowed", value: "/car-wash" },
+      { key: "Cache-Control", value: "no-cache" },
+    ] }];
+  },
   experimental: { agentUpgrade: "security" },
   async redirects() {
     return [

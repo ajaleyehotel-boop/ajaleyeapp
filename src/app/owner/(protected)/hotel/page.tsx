@@ -1,18 +1,22 @@
 import Link from "next/link";
 import { getHotelPerformance } from "@/lib/hotel";
-import type { DashboardRange } from "@/lib/dashboard";
+import { reportPeriodFilter, type ReportPeriodParams } from "@/lib/report-period-filter";
+import { ReportPeriodFilter } from "@/components/ReportPeriodFilter";
 import { ArrowDownRight, ArrowRightLeft, ArrowUpRight, BedDouble, CalendarDays, CircleDollarSign, DoorOpen, Layers3, Users, Wrench } from "lucide-react";
 import {RoomConfigurationEditor} from "@/components/RoomConfigurationEditor";
 
 const money = (minor: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(minor / 100);
-const ranges: { key: DashboardRange; label: string }[] = [{ key: "today", label: "Today" }, { key: "yesterday", label: "Yesterday" }, { key: "week", label: "This Week" }, { key: "month", label: "This Month" }];
 
-export default async function HotelPerformancePage({ searchParams }: { searchParams: Promise<{ range?: string; roomType?: string }> }) {
-  const params = await searchParams; const range = ranges.some((r) => r.key === params.range) ? params.range as DashboardRange : "today"; const data = await getHotelPerformance(range, params.roomType);
-  const query = (next: Record<string, string | undefined>) => { const q = new URLSearchParams({ range, ...(params.roomType ? { roomType: params.roomType } : {}) }); Object.entries(next).forEach(([key, value]) => value ? q.set(key, value) : q.delete(key)); return `?${q}`; };
+export default async function HotelPerformancePage({ searchParams }: { searchParams: Promise<ReportPeriodParams & { roomType?: string }> }) {
+  const params = await searchParams;
+  const { currentYear, range, period, filter, from, to } = reportPeriodFilter(params);
+  const data = await getHotelPerformance(range, params.roomType, from, to);
   return <main className="hotel-page">
-    <header className="hotel-heading"><div><span>Hotel operations</span><h1>Hotel Performance</h1><p>Track occupancy, room revenue, bookings and key hotel metrics.</p></div><form className="hotel-filter"><CalendarDays/><input type="hidden" name="range" value={range}/><select name="roomType" aria-label="Room type" defaultValue={params.roomType ?? ""}><option value="">All room types</option>{data.roomTypes.map((type) => <option value={type.id} key={type.id}>{type.name}</option>)}</select><button>Apply</button></form></header>
-    <nav className="hotel-ranges">{ranges.map((item) => <Link className={range === item.key ? "active" : ""} href={query({ range: item.key })} key={item.key}>{item.label}</Link>)}</nav>
+    <Link href="/owner/room-service">Guest Room Service &amp; Room QR Codes</Link>
+    <header className="hotel-heading"><div><span>Hotel operations</span><h1>Hotel Performance</h1><p>Track occupancy, room revenue, bookings and key hotel metrics.</p></div></header>
+    <ReportPeriodFilter key={filter.toString() + ":" + (params.roomType ?? "")} period={period}
+      from={filter.get("from") ?? undefined} to={filter.get("to") ?? undefined} year={filter.get("year") ?? undefined}
+      currentYear={currentYear} roomFilter={{ value: params.roomType, options: data.roomTypes }}/>
     {!data.connected && <div className="hotel-banner">Database unavailable. Connect PostgreSQL and apply migrations to begin recording rooms, reservations and hotel revenue.</div>}
     <section className="hotel-kpis"><Kpi Icon={BedDouble} label="Occupancy Rate" value={`${data.occupancyPercent}%`} note={change(data.occupancyChange, "vs. previous period")} tone="purple"/><Kpi Icon={CircleDollarSign} label="Room Revenue" value={money(data.roomRevenueMinor)} note={change(data.revenueChange, `previous ${money(data.previousRevenueMinor)}`)} tone="gold"/><Kpi Icon={DoorOpen} label="Rooms Sold" value={`${data.soldRoomNights} nights`} note={`${signed(data.roomsSoldChange)} vs. previous period`} tone="blue"/><Kpi Icon={Users} label="Average Daily Rate" value={money(data.adrMinor)} note={change(data.adrChange, `previous ${money(data.previousAdrMinor)}`)} tone="green"/></section>
     <section className="hotel-top-grid"><article className="hotel-panel occupancy-panel"><PanelTitle Icon={ArrowUpRight} title="Occupancy Trend"/><div className="occupancy-chart">{data.trend.length ? data.trend.map((point) => <div key={point.label}><b>{point.occupancyPercent}%</b><i style={{ height: `${Math.max(4, point.occupancyPercent * 1.25)}px` }}/><small>{point.label}</small></div>) : <Empty text="No occupancy history for this period."/>}</div></article><article className="hotel-panel room-type-panel"><PanelTitle Icon={Layers3} title="Room Type Performance"/>{data.roomTypePerformance.length ? <div className="room-type-content"><div className="hotel-donut" style={{ background: donut(data.roomTypePerformance.map((r) => r.percentage)) }}><span>{data.totalRooms}<small>Total Rooms</small></span></div><ul>{data.roomTypePerformance.map((type, index) => <li key={type.id}><i data-color={index % 4}/><span>{type.name}</span><b>{type.percentage}%</b><small>{type.soldRoomNights} nights</small></li>)}</ul></div> : <Empty text="No room types are configured."/>}</article></section>
@@ -25,7 +29,7 @@ export default async function HotelPerformancePage({ searchParams }: { searchPar
 
 function change(value: number | null, suffix: string) { return value === null ? `No comparable data · ${suffix}` : `${value >= 0 ? "▲" : "▼"} ${Math.abs(value)}% · ${suffix}`; }
 function signed(value: number) { return `${value >= 0 ? "+" : ""}${value}`; }
-function date(value: string) { return new Intl.DateTimeFormat("en-NG", { day: "2-digit", month: "short", year: "numeric", timeZone: "Africa/Lagos" }).format(new Date(value)); }
+function date(value: string) { return new Intl.DateTimeFormat("en-NG", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Africa/Lagos" }).format(new Date(value)); }
 function donut(values: number[]) { const colors = ["#f8c557", "#b643ef", "#2899f2", "#21d47b"]; let total = 0; const stops = values.map((value, index) => { const start = total; total += value; return `${colors[index % colors.length]} ${start}% ${total}%`; }); return `conic-gradient(${stops.join(",")})`; }
 function Kpi({ Icon, label, value, note, tone }: { Icon: typeof BedDouble; label: string; value: string; note: string; tone: string }) { return <article className={`hotel-kpi ${tone}`}><Icon/><div><small>{label}</small><strong>{value}</strong><p>{note}</p></div></article>; }
 function PanelTitle({ Icon, title }: { Icon: typeof BedDouble; title: string }) { return <header className="hotel-panel-title"><Icon/><h2>{title}</h2></header>; }

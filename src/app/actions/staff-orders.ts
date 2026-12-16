@@ -4,7 +4,7 @@ import { auth } from "../../../auth";
 import { prisma } from "@/lib/prisma";
 
 export async function requestOrderCancellation(formData: FormData) {
-  const session = await auth();
+  const session = await auth("staff");
   const userId = (session?.user as { id?: string } | undefined)?.id;
   const orderId = String(formData.get("orderId") ?? "");
   if (!userId || !orderId || userId === "local-owner") return;

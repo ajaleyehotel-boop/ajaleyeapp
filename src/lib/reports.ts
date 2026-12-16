@@ -13,11 +13,11 @@ const empty = {
   purchaseCategories: [] as Slice[], stockByOutlet: [] as Slice[], staff: [] as { id: string; name: string; department: string; salesMinor: number; orders: number }[],
 };
 
-export async function getReportsData(range: BusinessRange = "month") {
+export async function getReportsData(range: BusinessRange = "month", from?: Date, to?: Date) {
   const owner = await requireOwnerFinancialAccess();
   try {
     const propertyId = owner.propertyId;
-    const bounds = businessRangeBounds(range);
+    const bounds = businessRangeBounds(range, from, to);
     const [orders, previousOrders, receipts, previousReceipts, inventory, rooms] = await Promise.all([
       prisma.order.findMany({
         where: { outlet: { propertyId }, status: "COMPLETED", completedAt: { gte: bounds.start, lt: bounds.end } },
@@ -27,7 +27,7 @@ export async function getReportsData(range: BusinessRange = "month") {
       prisma.order.findMany({ where: { outlet: { propertyId }, status: "COMPLETED", completedAt: { gte: bounds.previousStart, lt: bounds.previousEnd } }, select: { totalMinor: true, refunds: { select: { amountMinor: true } } }, take: 5000 }),
       prisma.goodsReceipt.findMany({ where: { propertyId, status: "CONFIRMED", receivedAt: { gte: bounds.start, lt: bounds.end } }, include: { items: { include: { product: { select: { category: true } } } } }, take: 5000 }),
       prisma.goodsReceipt.findMany({ where: { propertyId, status: "CONFIRMED", receivedAt: { gte: bounds.previousStart, lt: bounds.previousEnd } }, include: { items: { select: { purchaseCostMinor: true } } }, take: 5000 }),
-      prisma.inventoryItem.findMany({ where: { outlet: { propertyId } }, include: { outlet: { select: { id: true, name: true } }, product: { select: { priceMinor: true } } }, take: 5000 }),
+      prisma.inventoryItem.findMany({ where: { archivedAt: null, outlet: { propertyId } }, include: { outlet: { select: { id: true, name: true } }, product: { select: { priceMinor: true } } }, take: 5000 }),
       prisma.room.findMany({ where: { outlet: { propertyId } }, select: { status: true } }),
     ]);
     const net = (order: { totalMinor: bigint; refunds: { amountMinor: bigint }[] }) => Number(netOrderMinor(order));
@@ -36,8 +36,11 @@ export async function getReportsData(range: BusinessRange = "month") {
     const purchasesMinor = receipts.reduce((sum, receipt) => sum + receipt.items.reduce((itemSum, item) => itemSum + Number(item.purchaseCostMinor), 0), 0);
     const previousPurchasesMinor = previousReceipts.reduce((sum, receipt) => sum + receipt.items.reduce((itemSum, item) => itemSum + Number(item.purchaseCostMinor), 0), 0);
     const outletMap = new Map<string, number>(), categoryMap = new Map<string, number>(), trendMap = new Map<string, number>(), purchaseMap = new Map<string, number>(), staffMap = new Map<string, { id: string; name: string; department: string; salesMinor: number; orders: number }>();
+    const trendDate = new Intl.DateTimeFormat("en-NG", { month: "short", year: "numeric", timeZone: "Africa/Lagos",
+      ...(bounds.end.getTime() - bounds.start.getTime() <= 31 * 86_400_000 ? { day: "2-digit" } : {}),
+    });
     for (const order of orders) {
-      const value = net(order), day = order.completedAt!.toLocaleDateString("en-NG", { day: "2-digit", month: "short", timeZone: "Africa/Lagos" });
+      const value = net(order), day = trendDate.format(order.completedAt!);
       outletMap.set(order.outlet.name, (outletMap.get(order.outlet.name) ?? 0) + value);
       trendMap.set(day, (trendMap.get(day) ?? 0) + value);
       const staff = staffMap.get(order.staff.id) ?? { id: order.staff.id, name: order.staff.name, department: order.outlet.name, salesMinor: 0, orders: 0 };

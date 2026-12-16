@@ -7,7 +7,8 @@ import { serviceActor } from "@/lib/staff-service-actor";
 import { isMoneyReceived } from "@/lib/accounting";
 import { drawerMovementMinor } from "@/lib/staff-service-rules";
 import { remainingData } from "@/lib/staff-remaining";
-const schema=z.object({verificationToken:z.string(),deviceId:z.string().min(1).max(80),action:z.enum(["READ","READ_DEBTS","RESPONSE","ADDENDUM","START_SHIFT","CLOSE_SHIFT","DEBT_NOTE","DEBT_REQUEST","READ_HANDOVERS","CONFIRM_HANDOVER"]),id:z.string().optional(),text:z.string().trim().max(1000).optional(),idempotencyKey:z.string().uuid().optional(),outletId:z.string().optional(),duty:z.string().optional(),cash:z.number().int().nonnegative().max(10000000000).optional(),pending:z.number().int().nonnegative().optional()});
+import { listOrderDebtors } from "@/lib/order-debtors";
+const schema=z.object({verificationToken:z.string(),deviceId:z.string().min(1).max(80),action:z.enum(["READ","READ_DEBTS","READ_ORDER_DEBTS","RESPONSE","ADDENDUM","START_SHIFT","CLOSE_SHIFT","DEBT_NOTE","DEBT_REQUEST","READ_HANDOVERS","CONFIRM_HANDOVER"]),id:z.string().optional(),text:z.string().trim().max(1000).optional(),idempotencyKey:z.string().uuid().optional(),outletId:z.string().optional(),duty:z.string().optional(),cash:z.number().int().nonnegative().max(10000000000).optional(),pending:z.number().int().nonnegative().optional()});
 export async function POST(request:Request){
  const c=await getStaffContext();if(!c)return NextResponse.json({error:"Sign in at your POS centre."},{status:403});const parsed=schema.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Check the staff action details."},{status:400});const d=parsed.data;if(d.action==="RESPONSE"||d.action==="ADDENDUM")return NextResponse.json({error:"Use the current clarification response workflow."},{status:410});if(d.action==="START_SHIFT"||d.action==="CLOSE_SHIFT")return NextResponse.json({error:"Shifts are no longer used. Verify the responsible staff member for each action."},{status:400});
  let actor;try{actor=await serviceActor(c,d,"PERSONAL")}catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Staff verification required."},{status:403})}
@@ -21,6 +22,15 @@ export async function POST(request:Request){
    return NextResponse.json({error:"No assigned cash handover is available."},{status:403});
   }
   if(d.action==="READ_DEBTS"){if(!c.allowed.includes("debtors")||!debtorScope)return NextResponse.json({error:"An authorized Reception assignment is required to view customer balances."},{status:403});return NextResponse.json({debtData:await remainingData("debtors",c,true)})}
+  if(d.action==="READ_ORDER_DEBTS"){
+   if(!c.allowed.includes("debtors"))return NextResponse.json({error:"Debtor access is not available at this POS."},{status:403});
+   const mayReadReceptionRequests=c.user.staffId==="RCP-01"&&debtorScope;
+   const [orderDebtors,debtData]=await Promise.all([
+    mayReadReceptionRequests?listOrderDebtors(c.user.propertyId,actor.user.id,true):listOrderDebtors(c.user.propertyId,actor.user.id),
+    mayReadReceptionRequests?remainingData("debtors",c,true):Promise.resolve(null),
+   ]);
+   return NextResponse.json({orderDebtors,debtData},{headers:{"Cache-Control":"private, no-store"}});
+  }
   if(d.action==="READ"){
    const[orders,payments,movements,events,cases]=await Promise.all([prisma.order.findMany({where:{staffId:actor.user.id,...(actor.shift?{shiftId:actor.shift.id}:{})},select:{id:true,status:true,totalMinor:true,payments:{include:{refunds:true}}},take:200}),prisma.payment.findMany({where:{staffId:actor.user.id,...(actor.shift?{shiftId:actor.shift.id}:{})},include:{refunds:true},take:200}),actor.shift?prisma.cashMovement.findMany({where:{staffId:actor.user.id,outletId:actor.shift.outletId,createdAt:{gte:actor.shift.startedAt},status:"COMPLETED"}}):Promise.resolve([]),prisma.auditLog.findMany({where:{userId:actor.user.id,propertyId:c.user.propertyId},orderBy:{createdAt:"desc"},take:100}),prisma.varianceCase.findMany({where:{propertyId:c.user.propertyId,OR:[{salesStaffId:actor.user.id},{kitchenStaffId:actor.user.id}]},include:{order:{select:{reference:true}},product:{select:{name:true}},outlet:{select:{name:true}}},orderBy:{createdAt:"desc"},take:100})]);
    const cashier=!!actor.shift&&canCollectOwnOrder(actor.user.permissions,c.user.staffId);const kitchen=actor.shift?.duty==="KITCHEN";

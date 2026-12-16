@@ -1,25 +1,93 @@
 import "server-only";
-import { auth } from "../../auth";
+import { requireOwnerFinancialAccess } from "@/lib/authorization";
+import { hallBlocksDates, hallIsBooked, type HallDayBlock } from "@/lib/hall-availability";
+import { actorLabel } from "@/lib/manager-activity";
 import { prisma } from "@/lib/prisma";
 
-const empty = { connected: false, bookedEvents: 0, bookingValueMinor: 0, receivedMinor: 0, outstandingMinor: 0, halls: [] as { id: string; name: string; capacity: number | null; rentalRateMinor: number | null }[], bookings: [] as { id: string; reference: string; eventName: string; clientName: string; hall: string; startsAt: string; endsAt: string; bookingMinor: number; receivedMinor: number; balanceMinor: number; status: string }[], bookedDays: [] as number[] };
+export type HallBookingRecord = {
+  id: string;
+  reference: string;
+  eventName: string;
+  clientName: string;
+  clientPhone?: string | null;
+  clientEmail?: string | null;
+  hallId: string;
+  hall: string;
+  startsAt: string;
+  endsAt: string;
+  bookingMinor: number;
+  receivedMinor: number;
+  balanceMinor: number;
+  version: number;
+  lastModifiedBy?: string;
+  status: string;
+  payments: { reference: string; amountMinor: number; receivedAt: string; paymentTimeRecorded: boolean }[];
+};
 
-export async function getHallOverview(month?: string, q?: string, hallId?: string) {
+type Hall = { id: string; name: string; capacity: number | null; rentalRateMinor: number | null };
+const empty = { connected: false, bookedEvents: 0, bookingValueMinor: 0, receivedMinor: 0, outstandingMinor: 0, halls: [] as Hall[], bookings: [] as HallBookingRecord[], bookedDays: [] as number[], blocked: [] as HallDayBlock[] };
+
+export async function getHallOverview(month: string) {
   try {
-    const session = await auth();
-    const userId = (session?.user as { id?: string } | undefined)?.id;
-    const user = userId && userId !== "local-owner" ? await prisma.user.findUnique({ where: { id: userId }, select: { propertyId: true } }) : null;
-    const propertyId = user?.propertyId ?? (await prisma.property.findFirst({ orderBy: { createdAt: "asc" }, select: { id: true } }))?.id;
-    if (!propertyId) return { ...empty, connected: true };
-    const parsedMonth = /^\d{4}-\d{2}$/.test(month ?? "") ? month! : new Date().toISOString().slice(0, 7);
-    const start = new Date(`${parsedMonth}-01T00:00:00.000Z`);
-    const end = new Date(start); end.setUTCMonth(end.getUTCMonth() + 1);
-    const halls = await prisma.hall.findMany({ where: { propertyId, active: true }, select: { id: true, name: true, capacity: true, rentalRateMinor: true }, orderBy: { name: "asc" } });
-    const selectedHall = hallId && halls.some((hall) => hall.id === hallId) ? hallId : undefined;
-    const bookings = await prisma.hallBooking.findMany({ where: { propertyId, startsAt: { gte: start, lt: end }, status: { not: "CANCELLED" }, ...(selectedHall ? { hallId: selectedHall } : {}), ...(q ? { OR: [{ eventName: { contains: q, mode: "insensitive" } }, { clientName: { contains: q, mode: "insensitive" } }, { reference: { contains: q, mode: "insensitive" } }] } : {}) }, include: { hall: { select: { name: true } }, payments: { select: { amountMinor: true } } }, orderBy: { startsAt: "asc" } });
-    const rows = bookings.map((booking) => { const receivedMinor = booking.payments.reduce((sum, payment) => sum + Number(payment.amountMinor), 0); const bookingMinor = Number(booking.bookingMinor); return { id: booking.id, reference: booking.reference, eventName: booking.eventName, clientName: booking.clientName, hall: booking.hall.name, startsAt: booking.startsAt.toISOString(), endsAt: booking.endsAt.toISOString(), bookingMinor, receivedMinor, balanceMinor: Math.max(0, bookingMinor - receivedMinor), status: booking.status }; });
-    const bookingValueMinor = rows.reduce((sum, booking) => sum + booking.bookingMinor, 0);
-    const receivedMinor = rows.reduce((sum, booking) => sum + booking.receivedMinor, 0);
-    return { connected: true, halls: halls.map((hall) => ({ ...hall, rentalRateMinor: hall.rentalRateMinor === null ? null : Number(hall.rentalRateMinor) })), bookings: rows, bookedEvents: rows.length, bookingValueMinor, receivedMinor, outstandingMinor: Math.max(0, bookingValueMinor - receivedMinor), bookedDays: [...new Set(rows.map((booking) => new Date(booking.startsAt).getUTCDate()))] };
-  } catch { return empty; }
+    const { propertyId } = await requireOwnerFinancialAccess();
+    const start = new Date(`${month}-01T00:00:00+01:00`);
+    const days = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+    const end = new Date(start.getTime() + days * 86_400_000);
+    const [halls, bookings] = await Promise.all([
+      prisma.hall.findMany({
+        where: { propertyId, active: true },
+        select: { id: true, name: true, capacity: true, rentalRateMinor: true },
+        orderBy: { name: "asc" },
+      }),
+      prisma.hallBooking.findMany({
+        where: { propertyId },
+        include: {
+          hall: { select: { name: true } },
+          events: { take:1, orderBy:[{createdAt:"desc"},{id:"desc"}], select:{actor:{select:{name:true,role:true}}} },
+          payments: {
+            select: { reference: true, amountMinor: true, receivedAt: true, paymentTimeRecorded: true },
+            orderBy: [{ receivedAt: "asc" }, { reference: "asc" }],
+          },
+        },
+        orderBy: [{ startsAt: "asc" }, { id: "asc" }],
+      }),
+    ]);
+    const rows: HallBookingRecord[] = bookings.map(booking => {
+      const receivedMinor = booking.payments.reduce((sum, payment) => sum + Number(payment.amountMinor), 0);
+      const bookingMinor = Number(booking.bookingMinor);
+      return {
+        id: booking.id, reference: booking.reference, eventName: booking.eventName, clientName: booking.clientName,
+        clientPhone: booking.clientPhone, clientEmail: booking.clientEmail,
+        hall: booking.hall.name, hallId: booking.hallId, startsAt: booking.startsAt.toISOString(), endsAt: booking.endsAt.toISOString(),
+        bookingMinor, receivedMinor, balanceMinor: Math.max(0, bookingMinor - receivedMinor), status: booking.status,
+        version: booking.version,
+        lastModifiedBy: actorLabel(booking.events[0]?.actor.name??null,booking.events[0]?.actor.role??null),
+        payments: booking.payments.map(payment => ({ ...payment, amountMinor: Number(payment.amountMinor), receivedAt: payment.receivedAt.toISOString() })),
+      };
+    });
+    const monthly = rows.filter(booking => {
+      const timestamp = Date.parse(booking.startsAt);
+      return booking.status !== "CANCELLED" && timestamp >= start.getTime() && timestamp < end.getTime();
+    });
+    const now = new Date();
+    const blocked = bookings.filter(booking => hallBlocksDates(booking, now)).map(booking => ({
+      startsAt: booking.startsAt.toISOString(), endsAt: booking.endsAt.toISOString(),
+    }));
+    return {
+      connected: true,
+      halls: halls.map(hall => ({ ...hall, rentalRateMinor: hall.rentalRateMinor === null ? null : Number(hall.rentalRateMinor) })),
+      bookings: rows,
+      bookedEvents: monthly.length,
+      bookingValueMinor: monthly.reduce((sum, booking) => sum + booking.bookingMinor, 0),
+      receivedMinor: monthly.reduce((sum, booking) => sum + booking.receivedMinor, 0),
+      outstandingMinor: monthly.reduce((sum, booking) => sum + booking.balanceMinor, 0),
+      blocked,
+      bookedDays: Array.from({ length: days }, (_, index) => index + 1).filter(date => {
+        const dayStart = new Date(start.getTime() + (date - 1) * 86_400_000);
+        return hallIsBooked(dayStart, new Date(dayStart.getTime() + 86_400_000), blocked);
+      }),
+    };
+  } catch {
+    return empty;
+  }
 }

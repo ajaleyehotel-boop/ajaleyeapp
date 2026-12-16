@@ -1,0 +1,55 @@
+.section {
+  border-top: 1px solid var(--ln);
+  margin-top: 24px;
+  padding-top: 20px;
+}
+
+.section h2 {
+  font: 1.5rem var(--font-heading);
+  margin: 0;
+}
+
+.section p {
+  margin: 8px 0 12px;
+  color: var(--muted2);
+}
+
+.section button {
+  padding: 10px 14px;
+  border: 1px solid #d8a536;
+  border-radius: 8px;
+  background: var(--sf2);
+  color: var(--ink);
+}
+
+.section button:disabled {
+  opacity: 0.6;
+}
+
+.coordinates a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.preview {
+  margin-top: 16px;
+}
+
+.manual,
+.manual label {
+  display: grid;
+  gap: 8px;
+}
+
+.manual {
+  margin-top: 12px;
+}
+
+.manual input {
+  width: 100%;
+  padding: 8px;
+  border: 1px solid var(--ln);
+  border-radius: 8px;
+  background: var(--sf2);
+  color: var(--ink);
+}

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#08171d">
+<title>Car Wash Register | Ajaleye</title>
+<link rel="manifest" href="/car-wash.webmanifest">
+<link rel="stylesheet" href="/car-wash/offline.css">
+<script src="/car-wash/offline.js" defer></script>
+<main>
+  <header><div><strong>Ajaleye</strong><h1>Car Wash Register</h1></div><span id="connection"></span></header>
+  <p id="notice" role="status" aria-live="polite"></p>
+  <section id="locked">
+    <a class="setup-back" id="setup-back" href="/car-wash"><span aria-hidden="true">←</span> Back to Car Wash</a>
+    <h2 id="unlock-heading">Open offline register</h2>
+    <p id="unlock-description"></p>
+    <button class="gold" type="button" id="platform-unlock" hidden>Use phone unlock</button>
+    <form id="unlock">
+      <label>Device PIN or password<input type="password" name="passphrase" autocomplete="current-password" required></label>
+      <button class="gold" id="unlock-button">Unlock</button>
+    </form>
+    <a href="/car-wash/login">Online station sign-in</a>
+  </section>
+  <section id="register" hidden>
+    <nav aria-label="Register sections">
+      <button type="button" data-tab="washes" aria-current="page">Washes</button>
+      <button type="button" data-tab="supplies">Supplies</button>
+      <button type="button" data-tab="handover">Cash Handover</button>
+    </nav>
+    <div id="washes">
+      <div class="heading"><h2>Wash register</h2><button class="gold" type="button" id="add-wash">+ Add wash</button></div>
+      <form id="wash-form" hidden>
+        <div class="fields">
+          <label>What was washed<select name="rate" required></select></label>
+          <label>Price (₦)<input name="price" type="number" step=".01" min=".01" max="100000000" required></label>
+        </div>
+        <button class="gold">Save wash</button>
+      </form>
+      <table aria-label="Washes"><thead><tr><th>Washed</th><th>Price</th><th>Payment</th></tr></thead><tbody id="wash-rows"></tbody></table>
+      <form id="payment-form" hidden>
+        <h3 id="payment-heading"></h3>
+        <div id="money-fields" class="fields">
+          <label>Amount received (₦)<input name="amount" type="number" min=".01" step=".01"></label>
+          <label>Reference (optional)<input name="reference" maxlength="100"></label>
+        </div>
+        <label id="payment-confirmation"><input type="checkbox" name="confirmed"><span></span></label>
+        <div id="debt-fields" class="fields" hidden>
+          <label>Customer name<input name="customer" minlength="2" maxlength="120"></label>
+          <label>Phone number<input name="phone" type="tel" maxlength="30" autocomplete="tel"></label>
+        </div>
+        <button class="gold">Save</button><button type="button" id="cancel-payment">Cancel</button>
+      </form>
+    </div>
+    <div id="supplies" hidden>
+      <div class="heading"><h2>Supplies bought</h2><button class="gold" type="button" id="add-purchase">+ Add purchase</button></div>
+      <form id="purchase-form" hidden>
+        <div class="fields">
+          <label>Supply<select name="resource"><option value="FUEL">Fuel</option><option value="LIQUID_WASH">Liquid wash</option><option value="ENGINE_OIL">Engine oil</option></select></label>
+          <label>Litres<input name="litres" type="number" min=".001" max="999999999" step=".001" required></label>
+          <label>Cost (₦)<input name="cost" type="number" min=".01" max="100000000" step=".01" required></label>
+          <label>Paid from till?<select name="till" required><option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option></select></label>
+        </div>
+        <button class="gold">Save purchase</button>
+      </form>
+      <table aria-label="Supply purchases"><thead><tr><th>Supply</th><th>Litres</th><th>Cost</th><th>From till</th></tr></thead><tbody id="purchase-rows"></tbody></table>
+      <form id="restock-form" class="inline">
+        <label>Supply to restock<select name="resource"><option value="FUEL">Fuel</option><option value="LIQUID_WASH">Liquid wash</option><option value="ENGINE_OIL">Engine oil</option></select></label>
+        <button>Request restock</button>
+      </form>
+    </div>
+    <div id="handover" hidden>
+      <div class="heading"><h2>Daily handover</h2><select id="handover-filter" aria-label="Filter handovers by date">
+        <option value="today">Today</option><option value="yesterday">Yesterday</option><option value="lastWeek">Last week</option>
+        <option value="month">This month</option><option value="custom">Custom</option>
+      </select></div>
+      <form id="handover-range" class="inline" hidden>
+        <label>From<input type="date" name="from" required></label><label>To<input type="date" name="to" required></label>
+        <button>Apply</button>
+      </form>
+      <div id="handover-days" class="inline" hidden></div>
+      <input id="handover-day" type="hidden">
+      <table aria-label="Daily handover"><thead><tr><th>Handover detail</th><th>Amount (₦)</th></tr></thead><tbody id="handover-rows"></tbody></table>
+      <form id="handover-form" class="inline">
+        <label>Cash counted (₦)<input name="cash" type="number" min="0" step=".01" max="100000000" required></label>
+        <button class="gold">Save handover</button>
+      </form>
+      <p id="handover-status" role="status"></p>
+    </div>
+    <nav class="page-arrows" aria-label="Register page navigation">
+      <button id="previous-page" type="button" disabled><span aria-hidden="true">←</span> Back</button>
+      <button id="next-page" type="button">Next <span aria-hidden="true">→</span></button>
+    </nav>
+    <footer><button id="sync" type="button">Sync now</button><button id="review" type="button" hidden>Review handover total</button><button id="switch-unlock" type="button" hidden>Use phone unlock</button><button id="lock" type="button">Lock register</button><a href="/car-wash/login">Online station sign-in</a></footer>
+  </section>
+</main>
+</html>

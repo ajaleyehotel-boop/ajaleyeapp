@@ -1,11 +1,13 @@
-export const REQUIRED_ROOM_MIX={Standard:8,Executive:10,Suite:1} as const;
+import { hotelRoomNumbers, hotelRoomTypes } from "./hotel-room-types";
+
+export const REQUIRED_ROOM_MIX=Object.fromEntries(hotelRoomTypes.map(({name,count})=>[name,count]));
 export const TENTATIVE_HOLD_MINUTES=24*60;
 
 export function roomMixReport(rows:{name:string;count:number}[]){
  const actual=Object.fromEntries(rows.map(r=>[r.name.trim().toLowerCase(),r.count]));
  const expected=Object.entries(REQUIRED_ROOM_MIX).map(([name,count])=>({name,expected:count,actual:actual[name.toLowerCase()]??0}));
  const configuredTotal=rows.reduce((sum,row)=>sum+row.count,0);
- return{valid:expected.every(row=>row.actual===row.expected)&&configuredTotal===19,expectedTotal:19,configuredTotal,types:expected,requiresExplicitMapping:expected.some(row=>row.actual!==row.expected)||configuredTotal!==19};
+ return{valid:expected.every(row=>row.actual===row.expected)&&configuredTotal===hotelRoomNumbers.length,expectedTotal:hotelRoomNumbers.length,configuredTotal,types:[...expected,...rows.filter(row=>!expected.some(type=>type.name.toLowerCase()===row.name.trim().toLowerCase())).map(row=>({name:row.name,expected:0,actual:row.count}))],requiresExplicitMapping:expected.some(row=>row.actual!==row.expected)||configuredTotal!==hotelRoomNumbers.length};
 }
 
 export function hallClearancePercent(){const value=Number(process.env.HALL_CONFIRMATION_MINIMUM_PERCENT);return Number.isInteger(value)&&value>=1&&value<=100?value:null}

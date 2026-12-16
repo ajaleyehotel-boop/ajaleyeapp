@@ -27,13 +27,16 @@
     "db:seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "6.19.0",
     "@prisma/client": "6.19.0",
+    "@types/qrcode": "^1.5.6",
     "bcryptjs": "3.0.2",
     "jose": "6.1.0",
     "lucide-react": "0.468.0",
     "next": "16.5.0",
     "next-auth": "^5.0.0-beta.32",
     "nodemailer": "^8.0.11",
+    "qrcode": "^1.5.4",
     "react": "19.1.1",
     "react-dom": "19.1.1",
     "zod": "4.1.12"
