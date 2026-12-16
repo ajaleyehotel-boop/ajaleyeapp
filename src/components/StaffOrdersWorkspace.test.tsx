@@ -29,7 +29,7 @@ it("pages through staff orders by button and swipe and resets pagination when fi
   }));
   const {container} = render(<StaffOrdersWorkspace orders={orders}/>);
   const pager = screen.getByRole("navigation", {name: "Order pages"});
-  const mobileList = container.querySelector(".orders-mobile")!;
+  const mobileList = container.querySelector<HTMLElement>(".orders-mobile")!;
   const references = () => within(screen.getByRole("table")).getAllByRole("button", {name: /^ORD-/}).map(button => button.textContent);
   const swipe = (start: number, end: number) => {
     fireEvent.touchStart(mobileList, {touches: [{clientX: start, clientY: 50}]});

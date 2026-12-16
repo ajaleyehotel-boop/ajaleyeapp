@@ -145,7 +145,12 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
     {!pending && message && <p role="status" className="r7-notice">{message}</p>}
     {kitchenOnly && <section className="kitchen-only-panel"><header><div><h3>Kitchen-only production</h3><p>This is not linked to a server order and automatically requires management review.</p></div><button onClick={() => setKitchenOnly(false)}>Close</button></header><form onSubmit={event => { event.preventDefault(); const form = new FormData(event.currentTarget); requestAction("Kitchen-only production", { action: "KITCHEN_ONLY", productId: String(form.get("productId")), prepared: Number(form.get("quantity")), text: String(form.get("reason")) }); }}><label>Food item<select name="productId" required><option value="">Select item</option>{products.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label><label>Quantity<input type="number" name="quantity" min={1} max={9999} required/></label><label>Reason<textarea name="reason" maxLength={500} required/></label><button className="r7-gold" disabled={busy || !products.length}>Record for management review</button></form></section>}
 
-    <OrderAlertSound pending={tickets.filter(ticket=>ticket.stage==="NEW"&&!acceptedHere.includes(ticket.orderId)).length} label="awaiting Kitchen acceptance"/>
+    <OrderAlertSound
+      pending={tickets.filter(ticket=>ticket.stage==="NEW"&&!acceptedHere.includes(ticket.orderId)).length}
+      label="awaiting Kitchen acceptance"
+      announcement="Incoming order"
+      ready={tickets.filter(ticket=>ticket.stage==="READY").length}
+    />
     <nav className="kitchen-filters" aria-label="Kitchen ticket status">{(["ALL", ...stages] as Filter[]).map(stage => <button key={stage} type="button" className={filter === stage ? "active" : ""} aria-pressed={filter === stage} onClick={() => { setFilter(stage); setTicketPage(0); setSelectedId(""); setCollectionNote(""); }}>{stage === "ALL" ? "All tickets" : labels[stage]} <b>{stage === "ALL" ? tickets.length : tickets.filter(ticket => ticket.stage === stage).length}</b></button>)}</nav>
     {differences > 0 && <p className="kitchen-differences">{differences} issued {differences === 1 ? "ticket has" : "tickets have"} a quantity difference.</p>}
 

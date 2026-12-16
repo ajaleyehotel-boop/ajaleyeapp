@@ -8,7 +8,9 @@ import "./order-alert-sound.css";
 const repeatMs=5000;
 const alertGain=.28;
 
-export function OrderAlertSound({pending,label}:{pending:number;label:string}){
+type AlertProps = { pending: number; label: string; announcement?: string; ready?: number };
+
+export function OrderAlertSound({pending,label,announcement,ready=0}:AlertProps){
  const audio=useRef<AudioContext|null>(null);
  const[enabled,setEnabled]=useState(false);
  const[error,setError]=useState("");
@@ -33,13 +35,30 @@ export function OrderAlertSound({pending,label}:{pending:number;label:string}){
  }
 
  const hasPending=pending>0;
+ const hasReady=ready>0;
  useEffect(()=>{
-  if(!enabled||!hasPending)return;
-  const notify=()=>{if(audio.current)play(audio.current)};
+  if(!enabled||(!hasPending&&!hasReady))return;
+  const speech = typeof window.SpeechSynthesisUtterance === "function" ? window.speechSynthesis : undefined;
+  const message = [
+   hasPending ? announcement : undefined,
+   hasReady ? "Food is ready" : undefined,
+  ].filter(Boolean).join(". ");
+  const notify=()=>{
+   if(audio.current)play(audio.current);
+   if(speech && message && !speech.speaking && !speech.pending){
+    const utterance = new SpeechSynthesisUtterance(message);
+    utterance.lang = "en-NG";
+    utterance.volume = 1;
+    speech.speak(utterance);
+   }
+  };
   notify();
   const interval=window.setInterval(notify,repeatMs);
-  return()=>window.clearInterval(interval);
- },[enabled,hasPending]);
+  return()=>{
+   window.clearInterval(interval);
+   if(message) speech?.cancel();
+  };
+ },[enabled,hasPending,hasReady,announcement]);
 
  async function toggle(){
   if(enabled){setEnabled(false);return}
@@ -50,12 +69,12 @@ export function OrderAlertSound({pending,label}:{pending:number;label:string}){
    if(context.state!=="running")throw Error("Sound unavailable");
    setError("");
    setEnabled(true);
-   if(!hasPending)play(context);
+   if(!hasPending&&!hasReady)play(context);
   }catch{setError("Sound is unavailable on this device.");}
  }
 
  return <div className="order-alert-control">
-  <span role="status">{pending} {label}</span>
+  <span role="status">{pending} {label}{ready>0 && ` · ${ready} ready for service`}</span>
   <button type="button" onClick={()=>void toggle()} aria-pressed={enabled}>
    {enabled?<Volume2 size={16}/>:<VolumeX size={16}/>} {enabled?"Mute order alerts":"Enable order alert sound"}
   </button>
