@@ -1,3 +1,4 @@
+import { orderBalance } from "@/lib/accounting";
 import { serviceLocationLabel } from "@/lib/service-location-label";
 import "server-only";
 import { prisma } from "@/lib/prisma";
@@ -38,6 +39,7 @@ export type KitchenBoardTicket = {
   differenceTotal: number;
   issueComplete: boolean;
   lastKitchenEmployee: string | null;
+  roomCashBalanceMinor?: number;
 };
 
 export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardTicket[]> {
@@ -64,6 +66,8 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
       order: {
         select: {
           reference: true,
+          serviceType: true, totalMinor: true,
+          payments: { include: { refunds: true } }, refunds: true,
           createdAt: true,
           serviceLocation: true,
           specialRequests: true,
@@ -71,7 +75,7 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
           currentServiceEmployee: { select: { name: true, staffId: true } },
           outlet: { select: { name: true } },
           table: { select: { name: true } },
-          reservation: { select: { room: { select: { number: true } } } },
+          reservation: { select: { status: true, actualCheckOutAt: true, room: { select: { number: true } } } },
           items: {
             where: { destination: "KITCHEN" },
             orderBy: { id: "asc" },
@@ -120,6 +124,9 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
       orderId: ticket.orderId,
       reference: ticket.order.reference,
       stage: ticket.status,
+      ...(ticket.status === "COLLECTED" && ticket.order.serviceType === "ROOM_SERVICE"
+        && ticket.order.reservation?.status === "CHECKED_IN" && !ticket.order.reservation.actualCheckOutAt
+        ? { roomCashBalanceMinor: Number(orderBalance(ticket.order)) } : {}),
       createdAt: ticket.order.createdAt.toISOString(),
       location: ticket.order.reservation?.room.number
         ? `Room ${ticket.order.reservation.room.number}`

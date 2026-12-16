@@ -69,10 +69,10 @@ describe("dedicated Kitchen board projection", () => {
     expect(payload).not.toMatch(/price|payment|cost|minor|amount/i);
   });
 
-  it("shows Indoor Bar as the guest-facing location on Kitchen tickets", async () => {
+  it("shows Bar Services as the guest-facing location on Kitchen tickets", async () => {
     const [row] = await mocks.findMany();
     mocks.findMany.mockResolvedValue([{ ...row, order: { ...row.order, table: null, serviceLocation: "INDOOR_BAR" } }]);
     const [ticket] = await getKitchenBoard("hotel-1");
-    expect(ticket.location).toBe("Indoor Bar");
+    expect(ticket.location).toBe("Bar Services");
   });
 });

@@ -1,9 +1,10 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { detectOperationalDiscrepancies } from "@/lib/discrepancy-detector";
 import { getKitchenContext } from "@/lib/kitchen-access";
 import { verifyKitchenVerification } from "@/lib/kitchen-verification";
+import { orderBalance } from "@/lib/accounting";
 import { prisma } from "@/lib/prisma";
 import {
   recordItemIssue,
@@ -17,7 +18,7 @@ const schema = z.object({
   eventId: z.string().uuid(),
   verificationToken: z.string().min(20).optional(),
   deviceId: z.string().trim().min(1).max(80),
-  action: z.enum(["ACCEPT", "PREPARE", "PRODUCTION", "ISSUE", "READY", "COLLECT", "KITCHEN_ONLY"]),
+  action: z.enum(["ACCEPT", "PREPARE", "PRODUCTION", "ISSUE", "READY", "COLLECT", "KITCHEN_ONLY", "ROOM_CASH_PAYMENT"]),
   orderId: z.string().trim().min(1).optional(),
   itemId: z.string().trim().min(1).optional(),
   productId: z.string().trim().min(1).optional(),
@@ -29,6 +30,7 @@ const schema = z.object({
   remakes: count.optional(),
   waste: count.optional(),
   issued: count.optional(),
+  amountMinor: z.number().int().min(1).max(10_000_000_000).optional(),
   quantities: z.array(z.object({ itemId: z.string().trim().min(1), quantity: count })).max(50).optional(),
 }).superRefine((input, context) => {
   const required = (value: unknown, path: string) => {
@@ -41,6 +43,7 @@ const schema = z.object({
     return;
   }
   required(input.orderId, "orderId");
+  if (input.action === "ROOM_CASH_PAYMENT") required(input.amountMinor, "amountMinor");
   if (input.action === "PRODUCTION") {
     required(input.itemId, "itemId");
     for (const field of ["received", "prepared", "rejected", "extras", "remakes", "waste"] as const) required(input[field], field);
@@ -69,6 +72,7 @@ function operationHash(input: z.infer<typeof schema>) {
     remakes: input.remakes ?? null,
     waste: input.waste ?? null,
     issued: input.issued ?? null,
+    ...(input.amountMinor === undefined ? {} : { amountMinor: input.amountMinor }),
     ...(input.quantities ? { quantities: input.quantities } : {}),
   })).digest("hex");
 }
@@ -76,6 +80,8 @@ function operationHash(input: z.infer<typeof schema>) {
 function safeError(error: unknown) {
   const code = error instanceof Error ? error.message : "";
   return ({
+    ROOM_CASH_UNAVAILABLE: "Cash can only be recorded for issued food orders for a checked-in guest.",
+    ROOM_CASH_BALANCE_CHANGED: "The amount exceeds the current balance. Refresh the order before trying again.",
     WRONG_PRODUCTION_DEPARTMENT: "Select a valid Kitchen item.",
     PRODUCTION_REASON_REQUIRED: "Enter a reason for rejection, extra portions, remakes or waste.",
     PRODUCTION_TICKET_NOT_FOUND: "The Kitchen ticket is unavailable.",
@@ -106,7 +112,7 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: "Check the Kitchen action details." }, { status: 400, headers });
   const input = parsed.data;
 
-  const requiresPin = ["ACCEPT", "ISSUE", "COLLECT", "KITCHEN_ONLY"].includes(input.action);
+  const requiresPin = ["ACCEPT", "ISSUE", "COLLECT", "KITCHEN_ONLY", "ROOM_CASH_PAYMENT"].includes(input.action);
   let proof: Awaited<ReturnType<typeof verifyKitchenVerification>> | undefined;
   try {
     if (requiresPin && !input.verificationToken) throw new Error("KITCHEN_VERIFICATION_REQUIRED");
@@ -179,6 +185,39 @@ export async function POST(request: Request) {
         employeeId: employee.id,
         employeeStaffId: employee.staffId,
       };
+
+      if (input.action === "ROOM_CASH_PAYMENT") {
+        const order = await transaction.order.findFirst({
+          where: {
+            id: input.orderId, outlet: { propertyId: actor.propertyId },
+            serviceType: "ROOM_SERVICE", reservation: { status: "CHECKED_IN", actualCheckOutAt: null },
+            status: { notIn: ["DRAFT", "CANCELLED", "VOIDED"] },
+            productionTickets: { some: { department: "KITCHEN", status: "COLLECTED", propertyId: actor.propertyId } },
+          },
+          include: { payments: { include: { refunds: true } }, refunds: true },
+        });
+        if (!order) throw new Error("ROOM_CASH_UNAVAILABLE");
+        const amount = BigInt(input.amountMinor!);
+        const balance = orderBalance(order);
+        if (amount > balance) throw new Error("ROOM_CASH_BALANCE_CHANGED");
+        const payment = await transaction.payment.create({ data: {
+          reference: `RCP-${randomUUID()}`, idempotencyKey: input.eventId, orderId: order.id,
+          outletId: order.outletId, staffId: employee.id, method: "CASH", status: "RECORDED", amountMinor: amount,
+        } });
+        if (amount === balance && order.status !== "COMPLETED" && await transaction.auditLog.findFirst({
+          where: { propertyId: actor.propertyId, entityType: "Order", entityId: order.id, action: "MARK_SERVED" },
+          select: { id: true },
+        })) {
+          await transaction.order.update({ where: { id: order.id }, data: { status: "COMPLETED", completedAt: new Date() } });
+        }
+        await transaction.auditLog.create({ data: {
+          id: input.eventId, propertyId: actor.propertyId, userId: employee.id, module: "Kitchen Station",
+          action: "ROOM_CASH_PAYMENT", status: "Success", entityType: "Order", entityId: order.id,
+          description: `Collected room-service cash for ${order.reference}`,
+          after: { operationHash: digest, paymentReference: payment.reference, amountMinor: Number(amount), ...attribution },
+        } });
+        return { ok: true, paymentReference: payment.reference };
+      }
 
       if (input.action === "KITCHEN_ONLY") {
         const production = await recordKitchenOnlyProduction(transaction, actor, {

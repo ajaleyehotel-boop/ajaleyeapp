@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   findProofUse: vi.fn(),
   createAudit: vi.fn(),
   findOrder: vi.fn(),
+  createPayment: vi.fn(),
   findProductionEvent: vi.fn(),
   createNotification: vi.fn(),
   recordProduction: vi.fn(),
@@ -62,6 +63,7 @@ describe("Kitchen Station operations", () => {
     mocks.findProofUse.mockResolvedValue(null);
     mocks.createAudit.mockResolvedValue({});
     mocks.findOrder.mockResolvedValue(order);
+    mocks.createPayment.mockResolvedValue({ reference: "RCP-001" });
     mocks.findProductionEvent.mockResolvedValue(null);
     mocks.createNotification.mockResolvedValue({});
     mocks.recordProduction.mockResolvedValue({ ticketId: "ticket-1" });
@@ -73,6 +75,7 @@ describe("Kitchen Station operations", () => {
       user: { findFirst: mocks.findEmployee },
       auditLog: { findUnique: mocks.findAuditById, findFirst: mocks.findProofUse, create: mocks.createAudit },
       order: { findFirst: mocks.findOrder },
+      payment: { create: mocks.createPayment },
       productionEvent: { findFirst: mocks.findProductionEvent },
       notification: { create: mocks.createNotification },
     }));
@@ -82,6 +85,28 @@ describe("Kitchen Station operations", () => {
     mocks.context.mockResolvedValue(null);
     expect((await POST(request())).status).toBe(403);
     expect(mocks.verifyProof).not.toHaveBeenCalled();
+  });
+
+  it("credits a partial room-service cash payment to the verified Kitchen employee", async () => {
+    mocks.findOrder.mockResolvedValue({ ...order, status: "OPEN", outletId: "hotel-outlet", totalMinor: 500000n, payments: [], refunds: [] });
+    const response = await POST(request({ action: "ROOM_CASH_PAYMENT", amountMinor: 200000 }));
+    expect(response.status).toBe(200);
+    expect(mocks.findOrder).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({
+      serviceType: "ROOM_SERVICE",
+      reservation: { status: "CHECKED_IN", actualCheckOutAt: null },
+      productionTickets: { some: { department: "KITCHEN", status: "COLLECTED", propertyId: "hotel-1" } },
+    }) }));
+    expect(mocks.createPayment).toHaveBeenCalledWith({ data: expect.objectContaining({
+      orderId: "order-1", staffId: "cook-1", method: "CASH", status: "RECORDED", amountMinor: 200000n,
+    }) });
+  });
+
+  it("rejects Kitchen cash above the remaining balance", async () => {
+    mocks.findOrder.mockResolvedValue({ ...order, totalMinor: 500000n, refunds: [],
+      payments: [{ method: "CASH", status: "RECORDED", amountMinor: 400000n, refunds: [] }] });
+    const response = await POST(request({ action: "ROOM_CASH_PAYMENT", amountMinor: 200000 }));
+    expect(response.status).toBe(400);
+    expect(mocks.createPayment).not.toHaveBeenCalled();
   });
 
   it("continues production on a paid order already marked completed", async () => {

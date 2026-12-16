@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChefHat, Clock3, MapPin, Plus, RefreshCw, Search, Server, UserRound } from "lucide-react";
 import type { KitchenBoardTicket } from "@/lib/kitchen-board";
 import { OrderAlertSound } from "@/components/OrderAlertSound";
-import { Badge, time } from "@/components/StaffRedesignUI";
+import { Badge, money, time } from "@/components/StaffRedesignUI";
 import { getKitchenDeviceId, KitchenEmployeeVerification, type KitchenEmployeeProof } from "@/components/KitchenEmployeeVerification";
 import "@/app/staff/kitchen-board.css";
 import "@/app/kitchen/board.css";
@@ -72,7 +72,7 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
     if (busy) return;
     setMessage("");
     const action = { label, body, eventId: crypto.randomUUID() };
-    if (["ACCEPT", "COLLECT", "KITCHEN_ONLY"].includes(String(body.action))) setPending(action);
+    if (["ACCEPT", "COLLECT", "KITCHEN_ONLY", "ROOM_CASH_PAYMENT"].includes(String(body.action))) setPending(action);
     else void send(action);
   }
 
@@ -147,6 +147,18 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
     <div className="kitchen-layout"><section className="kitchen-queue kitchen-queue-paged" aria-label="Kitchen ticket queue" onTouchStart={event => { const touch=event.touches[0]; ticketTouch.current=event.touches.length===1&&touch?{x:touch.clientX,y:touch.clientY}:null; }} onTouchCancel={()=>{ticketTouch.current=null}} onTouchEnd={event => { const start=ticketTouch.current; ticketTouch.current=null; const end=event.changedTouches[0]; if(!start||!end)return; const dx=end.clientX-start.x; if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(end.clientY-start.y)*1.4)changeTicketPage(dx<0?1:-1); }}><header><h3>Server tickets</h3><span>{visible.length ? `${pageStart+1}–${pageStart+pageTickets.length} of ${visible.length}` : "0 tickets"}</span></header>{pageCount>1&&<nav className="kitchen-ticket-pagination" aria-label="Server ticket pages"><button type="button" disabled={currentPage===0} onClick={()=>changeTicketPage(-1)}>← Previous</button><span role="status">Page {currentPage+1} of {pageCount}</span><button type="button" disabled={currentPage+1===pageCount} onClick={()=>changeTicketPage(1)}>Next →</button></nav>}{pageTickets.length ? pageTickets.map(ticket => <button key={ticket.id} className={selected?.id === ticket.id ? "selected" : ""} onClick={() => { setSelectedId(ticket.id); setCollectionNote(""); }}><span className="kitchen-ticket-top"><strong>{ticket.reference}</strong><Badge tone={tones[ticket.stage as Stage] ?? "gold"}>{labels[ticket.stage as Stage] ?? ticket.stage}</Badge></span><span className="kitchen-ticket-context"><MapPin size={13}/>{ticket.location}<Clock3 size={13}/>{time(ticket.createdAt)}</span><span className="kitchen-ticket-staff"><UserRound size={13}/>Server: {ticket.originalServer.name}{ticket.originalServer.staffId ? ` · ${ticket.originalServer.staffId}` : ""}</span><span className="kitchen-ticket-items">{ticket.items.map(item => <span key={item.id}><b>{item.ordered}×</b> {item.name}<small>{item.issueRecorded ? `${item.issued}/${item.ordered} issued` : `${item.prepared}/${item.ordered} prepared`}</small></span>)}</span></button>) : <p className="kitchen-board-empty">No tickets match this view.</p>}</section>
 
       <section className="kitchen-detail" aria-label="Selected Kitchen ticket">{selected ? <><header className="kitchen-detail-head"><div><span>Selected server ticket</span><h2>{selected.reference}</h2><p><MapPin size={14}/>{selected.location} · recorded {time(selected.createdAt)}</p></div><Badge tone={tones[selected.stage as Stage] ?? "gold"}>{labels[selected.stage as Stage] ?? selected.stage}</Badge></header>
+        {(selected.roomCashBalanceMinor ?? 0) > 0 && <form className="kitchen-next-action" key={selected.orderId} onSubmit={event => {
+          event.preventDefault();
+          const amount = Number(new FormData(event.currentTarget).get("cashReceived"));
+          requestAction("Verify room-service cash payment", {
+            action: "ROOM_CASH_PAYMENT", orderId: selected.orderId, amountMinor: Math.round(amount * 100),
+          });
+        }}>
+          <strong>Room-service balance {money(selected.roomCashBalanceMinor!)}</strong>
+          <label>Cash received (₦) <input name="cashReceived" type="number" min="0.01" step="0.01"
+            max={(selected.roomCashBalanceMinor ?? 0) / 100} required/></label>
+          <button className="r7-gold" disabled={busy}>Record cash payment</button>
+        </form>}
         <ol className="kitchen-progress" aria-label="Production progress">{stages.map((stage, index) => { const current = stages.indexOf(selected.stage as Stage), done = index < current, active = index === current; return <li key={stage} className={done ? "done" : active ? "active" : ""}><i>{done ? "✓" : index + 1}</i><span>{labels[stage]}</span></li>; })}</ol>
         <div className="kitchen-order-context"><div><small>Original ordering server</small><strong>{selected.originalServer.name}</strong><span>{selected.originalServer.staffId ?? "Staff ID unavailable"}</span></div>{selected.currentServer && (selected.currentServer.staffId!==selected.originalServer.staffId||selected.currentServer.name!==selected.originalServer.name) && <div><small>Current assigned server</small><strong>{selected.currentServer.name}</strong><span>{selected.currentServer.staffId ?? "Staff ID unavailable"}</span></div>}<div><small>Service location</small><strong>{selected.location}</strong><span>{selected.outlet}</span></div></div>
         {selected.notes && <p className="kitchen-server-note"><Server size={16}/><b>Server note:</b> {selected.notes}</p>}
