@@ -50,7 +50,7 @@ export async function POST(request:Request){
     const method=d.method??"CASH";
     const amount=d.amount;
     if(!amount||amount<=0||!Number.isSafeInteger(amount)||amount>balance||amount>10_000_000_000)throw Error("Enter an amount within the actual outstanding balance.");
-    if(method==="CASH"&&(d.tendered??0)<amount)throw Error("Cash tendered must cover this payment allocation.");
+    if(method==="CASH"&&d.tendered!==undefined&&d.tendered<amount)throw Error("Cash tendered must cover this payment allocation.");
     if(method==="POS_CARD"&&!d.confirmed)throw Error("Confirm that the terminal approved the charge.");
     if(method==="BANK_TRANSFER"&&!d.confirmed)throw Error("Confirm the credit in the hotel bank account.");
     const reference=(method==="BANK_TRANSFER"?d.transferReference:method==="POS_CARD"?d.terminalReference:undefined)?.toUpperCase();
@@ -75,7 +75,7 @@ export async function POST(request:Request){
      orderCompleted=true;
     }
     description=`${staffPaymentLabels[method]} receipt ${payment.reference} for ${order.reference} by ${actor.user.name}`;
-    receipt={reference:payment.reference,order:order.reference,originalStaff:order.staff.name,cashier:actor.user.name,terminal:c.user.staffId,shift:null,method,amount:amount,previousBalance:balance,balance:balance-amount,tendered:method==="CASH"?d.tendered!:amount,change:method==="CASH"?d.tendered!-amount:0,at:payment.createdAt.toISOString()};
+    receipt={reference:payment.reference,order:order.reference,originalStaff:order.staff.name,cashier:actor.user.name,terminal:c.user.staffId,shift:null,method,amount:amount,previousBalance:balance,balance:balance-amount,tendered:method==="CASH"?(d.tendered??amount):amount,change:method==="CASH"?(d.tendered??amount)-amount:0,at:payment.createdAt.toISOString()};
    }
   }
   const review=["INCIDENT","REQUEST"].includes(d.action);await tx.auditLog.create({data:{propertyId:c.user.propertyId,userId:actor.user.id,module:`Staff ${d.purpose}`,action:`${d.purpose}_${d.action}`,status:review?"Pending Review":"Success",entityType,entityId,description,after:{...actor.attribution,text:d.text??null,...(receipt?{receipt}:{})}}});

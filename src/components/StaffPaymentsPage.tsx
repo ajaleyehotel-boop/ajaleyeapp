@@ -12,7 +12,7 @@ import { orderDateKey } from "@/lib/staff-order-view";
 
 type Receipt = {
   reference: string; order: string; originalStaff: string; cashier: string; terminal: string;
-  method: StaffPaymentMethod; amount: number; previousBalance: number; balance: number; tendered: number; change: number; at: string;
+  method: StaffPaymentMethod; amount: number; previousBalance: number; balance: number; at: string;
 };
 type Outcome = StaffPaymentMethod | "UNPAID";
 const outcomes: {value: Outcome; label: string}[] = [
@@ -57,7 +57,7 @@ export function StaffPaymentsPage({ data, orderId, inline = false }: { data: Rem
       : {
         action: "PAY", id: order.id, method,
         amount: Math.round(Number(fields.get("amount")) * 100), ...debtFields(fields),
-        ...(method === "CASH" ? { tendered: Math.round(Number(fields.get("tendered")) * 100) }
+        ...(method === "CASH" ? {}
           : { confirmed: fields.has("confirmed"), ...(method === "BANK_TRANSFER"
             ? { transferReference: fields.get("transferReference") }
             : { terminalReference: fields.get("terminalReference") }) }),
@@ -117,7 +117,7 @@ export function StaffPaymentsPage({ data, orderId, inline = false }: { data: Rem
                 <div className="st8-summary-row">Balance to record as debt <b>{money(remainingDebt)}</b></div>
                 {!order.debtorName && <DebtorFields/>}
               </>}
-              {method === "CASH" ? <label>Cash tendered (₦)<input name="tendered" type="number" min="0.01" step="0.01" required/></label> : method === "BANK_TRANSFER" ? <>
+              {method === "CASH" ? null : method === "BANK_TRANSFER" ? <>
                 <label>Bank transfer reference (optional)<input name="transferReference" maxLength={100}/></label>
                 <label><input name="confirmed" type="checkbox" required/> I verified the credit in the hotel bank account.</label>
               </> : <>
@@ -133,8 +133,7 @@ export function StaffPaymentsPage({ data, orderId, inline = false }: { data: Rem
       {(!inline || receipt) && <Panel title="Receipt" action={<button type="button" disabled={!receipt} onClick={() => window.print()}>Print</button>}>
         {receipt ? <article className="st8-receipt"><h3>{receipt.reference}</h3><dl>
           {[["Order",receipt.order],["Attended by",receipt.originalStaff],["Collected by",receipt.cashier],["Recorded at station",receipt.terminal],["Date",stamp(receipt.at)],
-            ["Method",staffPaymentLabels[receipt.method]],["Received",money(receipt.amount)],["Outstanding",money(receipt.balance)],
-            ...(receipt.method === "CASH" ? [["Tendered",money(receipt.tendered)],["Change",money(receipt.change)]] : [])]
+            ["Method",staffPaymentLabels[receipt.method]],["Received",money(receipt.amount)],["Outstanding",money(receipt.balance)]]
             .map(([label,value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
         </dl></article> : <Empty title="No receipt selected" detail="A receipt appears after payment is saved."/>}
       </Panel>}
