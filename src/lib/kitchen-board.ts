@@ -40,6 +40,7 @@ export type KitchenBoardTicket = {
   issueComplete: boolean;
   lastKitchenEmployee: string | null;
   roomCashBalanceMinor?: number;
+  roomDebtRecorded?: boolean;
 };
 
 export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardTicket[]> {
@@ -68,6 +69,7 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
           reference: true,
           serviceType: true, totalMinor: true,
           payments: { include: { refunds: true } }, refunds: true,
+          debt: { select: { orderId: true } },
           createdAt: true,
           serviceLocation: true,
           specialRequests: true,
@@ -126,7 +128,7 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
       stage: ticket.status,
       ...(ticket.status === "COLLECTED" && ticket.order.serviceType === "ROOM_SERVICE"
         && ticket.order.reservation?.status === "CHECKED_IN" && !ticket.order.reservation.actualCheckOutAt
-        ? { roomCashBalanceMinor: Number(orderBalance(ticket.order)) } : {}),
+        ? { roomCashBalanceMinor: Number(orderBalance(ticket.order)), roomDebtRecorded: Boolean(ticket.order.debt) } : {}),
       createdAt: ticket.order.createdAt.toISOString(),
       location: ticket.order.reservation?.room.number
         ? `Room ${ticket.order.reservation.room.number}`

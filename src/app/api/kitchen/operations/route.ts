@@ -18,7 +18,7 @@ const schema = z.object({
   eventId: z.string().uuid(),
   verificationToken: z.string().min(20).optional(),
   deviceId: z.string().trim().min(1).max(80),
-  action: z.enum(["ACCEPT", "PREPARE", "PRODUCTION", "ISSUE", "READY", "COLLECT", "KITCHEN_ONLY", "ROOM_CASH_PAYMENT"]),
+  action: z.enum(["ACCEPT", "PREPARE", "PRODUCTION", "ISSUE", "READY", "COLLECT", "KITCHEN_ONLY", "ROOM_CASH_PAYMENT", "ROOM_DEBT"]),
   orderId: z.string().trim().min(1).optional(),
   itemId: z.string().trim().min(1).optional(),
   productId: z.string().trim().min(1).optional(),
@@ -31,6 +31,8 @@ const schema = z.object({
   waste: count.optional(),
   issued: count.optional(),
   amountMinor: z.number().int().min(1).max(10_000_000_000).optional(),
+  promisedDate: z.iso.date().optional(),
+  phone: z.string().trim().max(30).optional(),
   quantities: z.array(z.object({ itemId: z.string().trim().min(1), quantity: count })).max(50).optional(),
 }).superRefine((input, context) => {
   const required = (value: unknown, path: string) => {
@@ -44,6 +46,7 @@ const schema = z.object({
   }
   required(input.orderId, "orderId");
   if (input.action === "ROOM_CASH_PAYMENT") required(input.amountMinor, "amountMinor");
+  if (input.action === "ROOM_DEBT") required(input.promisedDate, "promisedDate");
   if (input.action === "PRODUCTION") {
     required(input.itemId, "itemId");
     for (const field of ["received", "prepared", "rejected", "extras", "remakes", "waste"] as const) required(input[field], field);
@@ -73,6 +76,7 @@ function operationHash(input: z.infer<typeof schema>) {
     waste: input.waste ?? null,
     issued: input.issued ?? null,
     ...(input.amountMinor === undefined ? {} : { amountMinor: input.amountMinor }),
+    ...(input.action === "ROOM_DEBT" ? { promisedDate: input.promisedDate, phone: input.phone } : {}),
     ...(input.quantities ? { quantities: input.quantities } : {}),
   })).digest("hex");
 }
@@ -82,6 +86,10 @@ function safeError(error: unknown) {
   return ({
     ROOM_CASH_UNAVAILABLE: "Cash can only be recorded for issued food orders for a checked-in guest.",
     ROOM_CASH_BALANCE_CHANGED: "The amount exceeds the current balance. Refresh the order before trying again.",
+    ROOM_DEBT_NO_BALANCE: "This order has no outstanding balance.",
+    ROOM_DEBT_EXISTS: "This order is already in Debtors.",
+    ROOM_DEBT_PHONE: "Enter a valid phone number for the guest.",
+    ROOM_DEBT_DATE: "Choose a promised payment date of today or later.",
     WRONG_PRODUCTION_DEPARTMENT: "Select a valid Kitchen item.",
     PRODUCTION_REASON_REQUIRED: "Enter a reason for rejection, extra portions, remakes or waste.",
     PRODUCTION_TICKET_NOT_FOUND: "The Kitchen ticket is unavailable.",
@@ -112,7 +120,7 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: "Check the Kitchen action details." }, { status: 400, headers });
   const input = parsed.data;
 
-  const requiresPin = ["ACCEPT", "ISSUE", "COLLECT", "KITCHEN_ONLY", "ROOM_CASH_PAYMENT"].includes(input.action);
+  const requiresPin = ["ACCEPT", "ISSUE", "COLLECT", "KITCHEN_ONLY", "ROOM_CASH_PAYMENT", "ROOM_DEBT"].includes(input.action);
   let proof: Awaited<ReturnType<typeof verifyKitchenVerification>> | undefined;
   try {
     if (requiresPin && !input.verificationToken) throw new Error("KITCHEN_VERIFICATION_REQUIRED");
@@ -186,7 +194,7 @@ export async function POST(request: Request) {
         employeeStaffId: employee.staffId,
       };
 
-      if (input.action === "ROOM_CASH_PAYMENT") {
+      if (input.action === "ROOM_CASH_PAYMENT" || input.action === "ROOM_DEBT") {
         const order = await transaction.order.findFirst({
           where: {
             id: input.orderId, outlet: { propertyId: actor.propertyId },
@@ -194,11 +202,36 @@ export async function POST(request: Request) {
             status: { notIn: ["DRAFT", "CANCELLED", "VOIDED"] },
             productionTickets: { some: { department: "KITCHEN", status: "COLLECTED", propertyId: actor.propertyId } },
           },
-          include: { payments: { include: { refunds: true } }, refunds: true },
+          include: {
+            payments: { include: { refunds: true } }, refunds: true, debt: { select: { orderId: true } },
+            reservation: { select: { guest: { select: { name: true, phone: true, email: true } } } },
+          },
         });
         if (!order) throw new Error("ROOM_CASH_UNAVAILABLE");
-        const amount = BigInt(input.amountMinor!);
         const balance = orderBalance(order);
+        if (input.action === "ROOM_DEBT") {
+          if (balance <= 0n) throw new Error("ROOM_DEBT_NO_BALANCE");
+          if (order.debt) throw new Error("ROOM_DEBT_EXISTS");
+          const guest = order.reservation!.guest;
+          const phone = input.phone || guest.phone;
+          if (!phone || !/^[+0-9()\s-]+$/.test(phone) || phone.replace(/\D/g, "").length < 7) {
+            throw new Error("ROOM_DEBT_PHONE");
+          }
+          const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", dateStyle: "short" }).format(new Date());
+          if (input.promisedDate! < today) throw new Error("ROOM_DEBT_DATE");
+          await transaction.orderDebt.create({ data: {
+            orderId: order.id, customerName: guest.name, phone, email: guest.email,
+            promisedDate: new Date(`${input.promisedDate}T00:00:00Z`),
+          } });
+          await transaction.auditLog.create({ data: {
+            id: input.eventId, propertyId: actor.propertyId, userId: employee.id, module: "Kitchen Station",
+            action: "ROOM_DEBT", status: "Success", entityType: "Order", entityId: order.id,
+            description: `Recorded outstanding room-service debt for ${order.reference}`,
+            after: { operationHash: digest, amountMinor: Number(balance), promisedDate: input.promisedDate, ...attribution },
+          } });
+          return { ok: true };
+        }
+        const amount = BigInt(input.amountMinor!);
         if (amount > balance) throw new Error("ROOM_CASH_BALANCE_CHANGED");
         const payment = await transaction.payment.create({ data: {
           reference: `RCP-${randomUUID()}`, idempotencyKey: input.eventId, orderId: order.id,

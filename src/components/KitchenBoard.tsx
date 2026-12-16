@@ -72,7 +72,7 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
     if (busy) return;
     setMessage("");
     const action = { label, body, eventId: crypto.randomUUID() };
-    if (["ACCEPT", "COLLECT", "KITCHEN_ONLY", "ROOM_CASH_PAYMENT"].includes(String(body.action))) setPending(action);
+    if (["ACCEPT", "COLLECT", "KITCHEN_ONLY", "ROOM_CASH_PAYMENT", "ROOM_DEBT"].includes(String(body.action))) setPending(action);
     else void send(action);
   }
 
@@ -94,7 +94,7 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
       if (!response.ok) throw new Error(result.error ?? "The Kitchen action could not be saved.");
       if(action.body.action==="ACCEPT")setAcceptedHere(previous=>[...previous,String(action.body.orderId)]);
       setPending(null);
-      setMessage(`${action.label} saved.`);
+      setMessage(action.body.action === "ROOM_DEBT" ? "Outstanding balance recorded under Debtors." : `${action.label} saved.`);
       startRefresh(() => router.refresh());
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "The Kitchen action could not be saved.");
@@ -159,6 +159,23 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
             max={(selected.roomCashBalanceMinor ?? 0) / 100} required/></label>
           <button className="r7-gold" disabled={busy}>Record cash payment</button>
         </form>}
+        {(selected.roomCashBalanceMinor ?? 0) > 0 && (selected.roomDebtRecorded
+          ? <p role="status">Outstanding balance recorded under Debtors.</p>
+          : <details key={selected.orderId} className="kitchen-quantity-adjustment">
+            <summary>Record outstanding balance as debt</summary>
+            <form className="kitchen-next-action" onSubmit={event => {
+              event.preventDefault();
+              const fields = new FormData(event.currentTarget);
+              requestAction("Verify room-service debt", {
+                action: "ROOM_DEBT", orderId: selected.orderId,
+                promisedDate: fields.get("promisedDate"), phone: fields.get("phone"),
+              });
+            }}>
+              <label>Promised payment date <input name="promisedDate" type="date" required/></label>
+              <label>Guest phone (if missing or incorrect) <input name="phone" type="tel" maxLength={30}/></label>
+              <button className="r7-gold" disabled={busy}>Record debt</button>
+            </form>
+          </details>)}
         <ol className="kitchen-progress" aria-label="Production progress">{stages.map((stage, index) => { const current = stages.indexOf(selected.stage as Stage), done = index < current, active = index === current; return <li key={stage} className={done ? "done" : active ? "active" : ""}><i>{done ? "✓" : index + 1}</i><span>{labels[stage]}</span></li>; })}</ol>
         <div className="kitchen-order-context"><div><small>Original ordering server</small><strong>{selected.originalServer.name}</strong><span>{selected.originalServer.staffId ?? "Staff ID unavailable"}</span></div>{selected.currentServer && (selected.currentServer.staffId!==selected.originalServer.staffId||selected.currentServer.name!==selected.originalServer.name) && <div><small>Current assigned server</small><strong>{selected.currentServer.name}</strong><span>{selected.currentServer.staffId ?? "Staff ID unavailable"}</span></div>}<div><small>Service location</small><strong>{selected.location}</strong><span>{selected.outlet}</span></div></div>
         {selected.notes && <p className="kitchen-server-note"><Server size={16}/><b>Server note:</b> {selected.notes}</p>}

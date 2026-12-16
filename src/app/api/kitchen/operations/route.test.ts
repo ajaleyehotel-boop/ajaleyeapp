@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   createAudit: vi.fn(),
   findOrder: vi.fn(),
   createPayment: vi.fn(),
+  createDebt: vi.fn(),
   findProductionEvent: vi.fn(),
   createNotification: vi.fn(),
   recordProduction: vi.fn(),
@@ -76,6 +77,7 @@ describe("Kitchen Station operations", () => {
       auditLog: { findUnique: mocks.findAuditById, findFirst: mocks.findProofUse, create: mocks.createAudit },
       order: { findFirst: mocks.findOrder },
       payment: { create: mocks.createPayment },
+      orderDebt: { create: mocks.createDebt },
       productionEvent: { findFirst: mocks.findProductionEvent },
       notification: { create: mocks.createNotification },
     }));
@@ -106,6 +108,22 @@ describe("Kitchen Station operations", () => {
       payments: [{ method: "CASH", status: "RECORDED", amountMinor: 400000n, refunds: [] }] });
     const response = await POST(request({ action: "ROOM_CASH_PAYMENT", amountMinor: 200000 }));
     expect(response.status).toBe(400);
+    expect(mocks.createPayment).not.toHaveBeenCalled();
+  });
+
+  it("registers the guest's outstanding room-service balance without logging cash", async () => {
+    mocks.findOrder.mockResolvedValue({ ...order, totalMinor: 500000n, refunds: [], debt: null,
+      reservation: { guest: { name: "Test Guest", phone: "08000000000", email: null } },
+      payments: [{ method: "CASH", status: "RECORDED", amountMinor: 400000n, refunds: [] }] });
+    const promisedDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", dateStyle: "short" }).format(new Date());
+    const response = await POST(request({ action: "ROOM_DEBT", promisedDate }));
+    expect(response.status).toBe(200);
+    expect(mocks.createDebt).toHaveBeenCalledWith({ data: expect.objectContaining({
+      orderId: "order-1", customerName: "Test Guest", phone: "08000000000",
+    }) });
+    expect(mocks.createAudit).toHaveBeenCalledWith({ data: expect.objectContaining({
+      userId: "cook-1", action: "ROOM_DEBT", after: expect.objectContaining({ amountMinor: 100000 }),
+    }) });
     expect(mocks.createPayment).not.toHaveBeenCalled();
   });
 
