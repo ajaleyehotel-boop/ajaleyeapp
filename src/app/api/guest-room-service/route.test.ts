@@ -84,18 +84,22 @@ describe("guest room orders", () => {
     expect(db.order.create).not.toHaveBeenCalled();
   });
 
-  it("queues one reservation-linked order at Reception without production tickets", async () => {
+  it("routes food to Kitchen and drinks to the bar immediately", async () => {
     const response = await POST(request());
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ reference: "ORD-GUEST", totalMinor: 1020000 });
     expect(db.order.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({
         reservationId: "stay", guestId: "guest", staffId: "employee", totalMinor: 1020000n,
-        status: "OPEN",
+        status: "SENT_TO_KITCHEN",
+        productionTickets: { create: [
+          expect.objectContaining({ department: "KITCHEN", propertyId: "property" }),
+          expect.objectContaining({ department: "INDOOR_BAR", propertyId: "property" }),
+        ] },
       }),
     }));
-    expect(db.order.create.mock.calls[0][0].data.productionTickets).toBeUndefined();
-    expect(db.operationalEvent.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({eventType:"GUEST_ORDER_RECEIVED",targetDepartment:"RECEPTION"})}));
+    expect(db.operationalEvent.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({eventType:"GUEST_ORDER_RECEIVED",targetDepartment:"KITCHEN"})}));
+    expect(db.operationalEvent.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({eventType:"GUEST_ORDER_RECEIVED",targetDepartment:"INDOOR_BAR"})}));
 
   });
 

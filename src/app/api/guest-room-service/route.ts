@@ -116,14 +116,22 @@ export async function POST(request: Request) {
         const destination = destinationForProduct({ productionClass: product.productionClass, serviceLocation: "ROOM", requestedDestination: "INDOOR_BAR" });
         return { productId: product.id, quantity, destination, unitPriceMinor: product.priceMinor, totalMinor: product.priceMinor * BigInt(quantity) };
       });
+      const departments = [...new Set(lines.map((line) => line.destination))];
       const total = lines.reduce((sum, line) => sum + line.totalMinor, 0n);
       const order = await tx.order.create({
         data: {
           reference: `ORD-${new Date().getFullYear()}-${randomUUID().slice(0, 8).toUpperCase()}`,
           idempotencyKey, outletId, staffId: staff.id, reservationId: stay.id, guestId: stay.guestId,
           serviceType: "ROOM_SERVICE", serviceLocation: "ROOM", originDevice: guestOrderSource,
-          intendedPaymentPoint: defaultPaymentPoint("ROOM"), status: "OPEN",
-          specialRequests: data.note || null, subtotalMinor: total, totalMinor: total, items: { create: lines },
+          intendedPaymentPoint: defaultPaymentPoint("ROOM"),
+          status: departments.includes("KITCHEN") ? "SENT_TO_KITCHEN" : "OPEN",
+          specialRequests: data.note || null, subtotalMinor: total, totalMinor: total,
+          items: { create: lines },
+          productionTickets: { create: departments.map((department) => ({
+            propertyId,
+            department,
+            reference: `PRD-${randomUUID().slice(0, 10).toUpperCase()}`,
+          })) },
         },
         select: { id: true, reference: true },
       });
@@ -131,7 +139,9 @@ export async function POST(request: Request) {
         propertyId, module: "Room Service", action: "GUEST_ORDER", status: "Success",
         entityType: "Order", entityId: order.id, description: `${order.reference} placed by a checked-in guest`,
       } });
-      await emitOperationalEvent(tx,{propertyId,audience:"STAFF",entityType:"Order",entityId:order.id,eventType:"GUEST_ORDER_RECEIVED",recordVersion:0,targetDepartment:"RECEPTION"});
+      for (const department of departments) {
+        await emitOperationalEvent(tx,{propertyId,audience:"STAFF",entityType:"Order",entityId:order.id,eventType:"GUEST_ORDER_RECEIVED",recordVersion:0,targetDepartment:department});
+      }
       return json({ reference: order.reference, totalMinor: Number(total) }, 201);
     }, { isolationLevel: "Serializable" });
     return result;
