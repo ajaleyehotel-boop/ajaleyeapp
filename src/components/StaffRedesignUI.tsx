@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowRight,Check,ChefHat,ClipboardList,Clock3,CreditCard,Hourglass,MapPin,MessageCircle,Plus,Search,UserRound } from "lucide-react";
 import type { RedesignOrder } from "@/lib/staff-redesign";
-import {productionServiceLabel} from "@/lib/staff-order-view";
+import {drinkServiceStatus,productionServiceLabel} from "@/lib/staff-order-view";
 
 export const money=(n:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0}).format(n/100);
 export const time=(s:string)=>new Date(s).toLocaleTimeString("en-NG",{hour:"2-digit",minute:"2-digit",timeZone:"Africa/Lagos"});
@@ -25,7 +25,7 @@ export function OrderDetail({order,service=false,readOnly=false}:{order:Redesign
   )}</tr></thead>
   <tbody role="rowgroup">{order.items.map(item=><tr key={item.id} role="row">
     <td className="r7-order-line-name" role="cell"><div className="r7-item">{imageFor(item.name)&&<img src={imageFor(item.name)!} alt=""/>}<span>{item.name}</span></div></td>
-    <td className="r7-order-line-status" role="cell"><Badge tone={item.destination==="KITCHEN"?"green":"purple"}>{serviceLocationLabel(item.destination)}</Badge><small>{item.destination==="KITCHEN"?`${item.prepared} of ${item.quantity} prepared · ${productionServiceLabel({...order,stage:item.productionStage})}`:order.served||order.history.some(event=>event.action==="DRINK_READY")&&order.items.some(line=>line.destination==="KITCHEN")?"Served":"Awaiting service"}</small></td>
+    <td className="r7-order-line-status" role="cell"><Badge tone={item.destination==="KITCHEN"?"green":"purple"}>{serviceLocationLabel(item.destination)}</Badge><small>{item.destination==="KITCHEN"?`${item.prepared} of ${item.quantity} prepared · ${productionServiceLabel({...order,stage:item.productionStage})}`:drinkServiceStatus(order,item)}</small></td>
     <td className="r7-order-line-amount" role="cell"><span aria-hidden="true">Qty</span>{item.quantity}</td>
     <td className="r7-order-line-amount" role="cell"><span aria-hidden="true">Unit price</span>{money(item.unitPriceMinor)}</td>
     <td className="r7-order-line-amount" role="cell"><span aria-hidden="true">Subtotal</span>{money(item.totalMinor)}</td>

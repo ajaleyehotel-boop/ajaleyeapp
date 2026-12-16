@@ -1,7 +1,20 @@
 import { describe,it,expect } from "vitest";
-import { canRecordService,matchesOrderFilter,orderViewStatus,orderDate,orderDateKey,posOrderVisibility,productionServiceLabel } from "./staff-order-view";
+import { canRecordService,drinkServiceStatus,matchesOrderFilter,orderViewStatus,orderDate,orderDateKey,posOrderVisibility,productionServiceLabel } from "./staff-order-view";
 const base={status:"OPEN",stage:"NEW",served:false,cancelRequested:false,paymentStatus:"Unpaid"} as const;
 describe("Orders register",()=>{
+ it("shows drinks only as served or not served, including older preparing records",()=>{
+  const drink={destination:"BAR",productionStage:"PREPARING"};
+  const order={...base,stage:"PREPARING",items:[drink]};
+  expect(orderViewStatus(order)).toBe("Not served");
+  expect(matchesOrderFilter(order,"Preparing")).toBe(false);
+  expect(orderViewStatus({...order,items:[{...drink,productionStage:"COLLECTED"}]})).toBe("Served");
+ });
+ it("uses the food stage independently of drinks on a mixed order",()=>{
+  const drink={destination:"BAR",productionStage:"ACCEPTED"};
+  const order={...base,stage:"PREPARING",items:[drink,{destination:"KITCHEN",productionStage:"COLLECTED"}]};
+  expect(orderViewStatus(order)).toBe("Collected");
+  expect(drinkServiceStatus(order,drink)).toBe("Not served");
+ });
  it("keeps payment and operational status independent",()=>{const o={...base,status:"COMPLETED",paymentStatus:"Part Paid"} as const;expect(matchesOrderFilter(o,"Completed")).toBe(true);expect(matchesOrderFilter(o,"Part Paid")).toBe(true);expect(matchesOrderFilter(o,"Uncompleted")).toBe(false);expect(matchesOrderFilter(o,"Paid")).toBe(false)});
  it("gives terminal states precedence over earlier cancellation requests",()=>{expect(orderViewStatus({...base,status:"CANCELLED",cancelRequested:true})).toBe("Cancelled");expect(orderViewStatus({...base,status:"COMPLETED",cancelRequested:true})).toBe("Completed");expect(matchesOrderFilter({...base,status:"CANCELLED"},"Unpaid")).toBe(false)});
  it("distinguishes waiting, ready and collected production",()=>{expect(orderViewStatus({...base,status:"SENT_TO_KITCHEN"})).toBe("Pending");expect(orderViewStatus({...base,status:"SENT_TO_KITCHEN",stage:"PREPARING"})).toBe("Preparing");expect(orderViewStatus({...base,stage:"READY"})).toBe("Ready");expect(orderViewStatus({...base,stage:"COLLECTED"})).toBe("Collected");expect(orderViewStatus({...base,served:true})).toBe("Served")});

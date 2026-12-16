@@ -4,10 +4,11 @@ import { useRouter } from "next/navigation";
 import { StaffServiceVerification } from "@/components/StaffServiceVerification";
 import { operation } from "@/components/StaffRedesignUI";
 import type { RedesignOrder } from "@/lib/staff-redesign";
-import {canRecordService,productionServiceLabel} from "@/lib/staff-order-view";
+import {canRecordService,drinkServiceStatus,productionServiceLabel} from "@/lib/staff-order-view";
 export function OrderServiceConfirmation({order}:{order:RedesignOrder}){
  const router=useRouter();const[open,setOpen]=useState<"SERVE"|"DRINK_READY"|"ACCEPT_DRINKS"|null>(null);const[message,setMessage]=useState("");const[busy,setBusy]=useState(false);
  const drinksOnly=order.items.length>0&&order.items.every(item=>item.destination!=="KITCHEN");
+ const food = order.items.find(item=>item.destination==="KITCHEN");
  const serviceAllowed=!drinksOnly&&canRecordService(order);
  const finishPaidDrinks=drinksOnly&&order.served&&order.paymentStatus==="Paid"&&
    !["DRAFT","CANCELLED","VOIDED","COMPLETED"].includes(order.status);
@@ -18,8 +19,8 @@ export function OrderServiceConfirmation({order}:{order:RedesignOrder}){
  return <div className="order-service-confirmation">
    <p role="status"><strong>Service</strong> {order.served ? (roomService ? "Delivered" : "Served")
      : serviceAllowed ? (roomService ? "Ready for room delivery" : "Ready to serve")
-     : drinksPending && !order.items.some(item=>item.destination==="KITCHEN") ? "Drinks awaiting service"
-     : productionServiceLabel(order)}</p>
+     : drinksOnly ? (order.items.every(item=>drinkServiceStatus(order,item)==="Served") ? "Drinks served" : "Drinks not served")
+     : productionServiceLabel(food ? { stage: food.productionStage, status: "" } : order)}</p>
    {roomService && drinksPending && order.items.some(item => item.destination !== "KITCHEN" && item.productionStage === "NEW") &&
     <button type="button" disabled={busy} onClick={()=>selectAction("ACCEPT_DRINKS")}>Accept Drinks Order</button>}
    {(drinksPending||finishPaidDrinks)&&<button type="button" className={drinksOnly?"r7-gold":undefined} disabled={busy}

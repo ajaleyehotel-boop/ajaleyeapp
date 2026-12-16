@@ -72,3 +72,4 @@ dialog.orders-selected-detail > header {
 .orders-selected-detail > header button { flex: none; min-width: 44px; min-height: 44px; }
 .orders-detail-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 12px 14px; }
 .orders-detail-body > .r7-panel { margin-bottom: 10px; }
+.orders-service-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
