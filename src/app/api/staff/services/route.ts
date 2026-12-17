@@ -10,6 +10,7 @@ import { canCoverServiceLocations } from "@/lib/staff-service-rules";
 import { serviceActor } from "@/lib/staff-service-actor";
 import { laundryNextStage } from "@/lib/staff-service-rules";
 import { staffPaymentLabels, staffPaymentMethods } from "@/lib/staff-payment-method";
+import { pendingOrderCancellations } from "@/lib/pending-order-cancellations";
 import { orderBalance } from "@/lib/accounting";
 const schema=z.object({verificationToken:z.string().min(1),deviceId:z.string().min(1).max(80),purpose:z.enum(["LAUNDRY","PAYMENT"]),action:z.enum(["CREATE","COUNT","STAGE","INCIDENT","NOTE","REQUEST","PAY","MARK_UNPAID"]),id:z.string().optional(),method:z.enum(staffPaymentMethods).optional(),terminalReference:z.string().trim().regex(/^(?:[A-Za-z0-9-]{4,80})?$/).transform(value=>value||undefined).optional(),transferReference:z.string().trim().max(100).transform(value=>value||undefined).optional(),confirmed:z.boolean().optional(),customerName:z.string().trim().min(2).max(120).optional(),customerEmail:z.email().max(180).optional(),phone:z.string().trim().max(30).optional(),text:z.string().trim().max(1000).optional(),items:z.string().trim().max(500).optional(),service:z.enum(["WASHING","IRONING","WASH_AND_IRON","DRY_CLEAN"]).optional(),due:z.string().datetime().optional(),rateId:z.string().optional(),quantity:z.number().int().positive().max(999).optional(),guest:z.string().trim().max(120).optional(),room:z.string().trim().max(40).optional(),amount:z.number().int().positive().max(10000000000).optional(),tendered:z.number().int().nonnegative().max(10000000000).optional()});
 export async function POST(request:Request){
@@ -46,6 +47,10 @@ export async function POST(request:Request){
    if(!canCoverServiceLocations(actor.user)&&!actor.user.outlets.some(assignment=>assignment.outletId===order.outletId))throw Error("This order is outside your assigned service area.");
    const orderId = order.id;
    entityId=orderId;
+   if (await tx.auditLog.findFirst({
+    where: { ...pendingOrderCancellations, propertyId: c.user.propertyId, entityId: orderId },
+    select: { id: true },
+   })) throw Error("Payment is on hold while cancellation is under review.");
    const balance=Number(orderBalance(order));
    if(balance<=0)throw Error("This order has no outstanding balance.");
    async function saveDebt() {

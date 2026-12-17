@@ -23,7 +23,7 @@ const transaction = {
     notification: { create: async () => ({}) },
 };
 vi.mock("@/lib/prisma", () => ({ prisma: {
-  auditLog: { findMany: db.list },
+  auditLog: { findMany: db.list, findFirst: db.findRequest },
   $transaction: (run: (tx: unknown) => unknown) => run(transaction),
 } }));
 import { GET, POST } from "./route";
@@ -32,7 +32,7 @@ import { recordOrderCancellation } from "@/lib/order-cancellation";
 import type { Prisma } from "@prisma/client";
 
 const request = (decision = "APPROVE") => new Request("http://localhost/api/manager/order-cancellations", {
-  method: "POST", body: JSON.stringify({ id: "request", decision, note: "Confirmed with staff", pin: "000000" }),
+  method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: "request", decision, note: "Confirmed with staff" }),
 });
 
 beforeEach(() => {
@@ -67,18 +67,18 @@ it("keeps an order with payment history intact", async () => {
 
 it("can reject a pending request without changing the order", async () => {
   expect((await POST(request("REJECT"))).status).toBe(200);
-  expect(db.pin).toHaveBeenCalledWith("manager", "000000", 6, { recordLogin: false });
+  expect(db.pin).not.toHaveBeenCalled();
   expect(db.updateOrder).not.toHaveBeenCalled();
   expect(db.updateRequests).toHaveBeenCalledWith(expect.objectContaining({ data: { status: "Rejected" } }));
 });
 
-it("requires six digits on both manager review routes before attempting verification", async () => {
+it("retains PIN verification for refunds", async () => {
+  db.findRequest.mockResolvedValue({ after: { correction: { change: { quantity: 0 } } } });
   const fourDigits = () => new Request("http://localhost/api/manager/order-cancellations", {
-    method: "POST", body: JSON.stringify({
-      id: "11111111-1111-4111-8111-111111111111", decision: "APPROVE", note: "Confirmed with staff", pin: "0000",
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
+      id: "11111111-1111-4111-8111-111111111111", decision: "REFUND", note: "Confirmed with staff",
     }),
   });
-  expect((await POST(fourDigits())).status).toBe(400);
   expect((await reviewItem(fourDigits())).status).toBe(400);
   expect(db.pin).not.toHaveBeenCalled();
 });

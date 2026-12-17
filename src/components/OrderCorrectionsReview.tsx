@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ManualPinKeypad } from "@/components/ManualPinKeypad";
 import type { OrderCorrection } from "@/lib/order-corrections";
 
-type Row = { id: string; at: string; by: string; reference: string; correction?: OrderCorrection; wholeCancellation?: boolean; reason: string; outcome: string; foodCancellation?: boolean;
+type Row = { id: string; at: string; by: string; reference: string; correction?: OrderCorrection; wholeCancellation?: boolean; itemCancellation?: boolean; reason: string; outcome: string; foodCancellation?: boolean;
   decision?: { manager?: string; at: string; note?: string; refundReference?: string } };
 const currency = new Intl.NumberFormat("en-NG", { style:"currency", currency:"NGN" });
 const time = (value: string) => new Date(value).toLocaleString("en-GB", { timeZone:"Africa/Lagos" });
@@ -23,6 +23,7 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const selectedRow = rows.find(row => row.id === selected && row.outcome === "Pending");
   const selectedId = selectedRow?.id;
+  const needsPin = decision === "REFUND" || (!selectedRow?.wholeCancellation && !selectedRow?.itemCancellation);
   const load = useCallback(async () => {
     requestRef.current?.abort();
     const controller = new AbortController();
@@ -73,8 +74,14 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
     reviewHeading.current?.scrollIntoView?.({ block: "center" });
     reviewHeading.current?.focus({ preventScroll: true });
   }, [selectedId]);
+  const pendingOrders = new Set(rows.filter(row =>
+    row.outcome === "Pending" && (row.wholeCancellation || row.itemCancellation)).map(row => row.reference)).size;
+
   return <section id="order-corrections" className={portal === "owner" ? "money-panel" : "staff-panel"}>
     <h2>Order cancellations and corrections</h2>
+    {portal === "manager" && loaded && <p role="status">
+      {pendingOrders} {pendingOrders === 1 ? "order" : "orders"} awaiting cancellation review
+    </p>}
     <button type="button" onClick={() => void load()}>Refresh requests</button>
     {loadError && <p role="alert">{loadError}</p>}
     {message && <p role="status">{message}</p>}
@@ -97,14 +104,14 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
     {!loadError && loaded && !rows.length && <p>No submitted cancellations or corrections.</p>}
     {selectedRow && <form className="staff-handover-filter" key={selectedRow.id} onSubmit={async event => {
       event.preventDefault();
-      if (!decision || pin.length !== 6 || busy) return;
+      if (!decision || (needsPin && pin.length !== 6) || busy) return;
       const fields = new FormData(event.currentTarget);
       const entered = pin;
       setPin(""); setBusy(true); setMessage("");
       try {
         const response = await fetch(selectedRow.wholeCancellation ? "/api/manager/order-cancellations" : "/api/management/order-corrections", { method:"POST",
           headers:{"Content-Type":"application/json"}, body:JSON.stringify({
-            id:selectedRow.id, decision, pin:entered, note:fields.get("note"),
+            id:selectedRow.id, decision, ...(needsPin ? { pin:entered } : {}), note:fields.get("note"),
             ...(decision === "REFUND" ? { receipt:fields.get("receipt"), amountMinor:Math.round(Number(fields.get("amount"))*100) } : {}),
           }) });
         const data = await response.json();
@@ -136,8 +143,8 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
         <label>Amount already refunded (₦) <input name="amount" type="number" min="0.01" step="0.01" required/></label>
       </>}
       <label>Decision note <input name="note" minLength={5} maxLength={500} required/></label>
-      <ManualPinKeypad label="Manager PIN" digits={6} value={pin} onChange={setPin} disabled={busy}/>
-      <button type="submit" disabled={busy || !decision || pin.length !== 6}>Save decision</button>
+      {needsPin && <ManualPinKeypad label="Manager PIN" digits={6} value={pin} onChange={setPin} disabled={busy}/>}
+      <button type="submit" disabled={busy || !decision || (needsPin && pin.length !== 6)}>Save decision</button>
       <button type="button" onClick={() => { setSelected(""); setPin(""); }}>Close</button>
     </form>}
   </section>;

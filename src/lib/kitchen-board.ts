@@ -1,6 +1,7 @@
 import { netOrderMinor, orderBalance } from "@/lib/accounting";
 import { serviceLocationLabel } from "@/lib/service-location-label";
 import "server-only";
+import { pendingOrderCancellations } from "@/lib/pending-order-cancellations";
 import { prisma } from "@/lib/prisma";
 import { productionTotals } from "@/lib/production-policy";
 
@@ -106,10 +107,7 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
     take: 150,
   });
   const requests = tickets.length ? await prisma.auditLog.findMany({
-    where: { propertyId, entityType: "Order", status: "Pending", OR: [
-        { action: "REQUEST_CANCELLATION" },
-        { action: "REQUEST_ORDER_EDIT", after: { path: ["foodCancellation"], equals: true } },
-      ],
+    where: { propertyId, ...pendingOrderCancellations,
       entityId: { in: tickets.flatMap(ticket => ticket.orderId ? [ticket.orderId] : []) } },
     select: { entityId: true },
   }) : [];

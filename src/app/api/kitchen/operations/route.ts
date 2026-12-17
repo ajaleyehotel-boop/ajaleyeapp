@@ -6,6 +6,7 @@ import { getKitchenContext } from "@/lib/kitchen-access";
 import { verifyKitchenVerification } from "@/lib/kitchen-verification";
 import { orderBalance } from "@/lib/accounting";
 import { emitOperationalEvent } from "@/lib/operational-events";
+import { pendingOrderCancellations } from "@/lib/pending-order-cancellations";
 import { cancellationNeedsVerification, cancellationReasonRequired, recordOrderCancellation } from "@/lib/order-cancellation";
 import { prisma } from "@/lib/prisma";
 import {
@@ -87,6 +88,7 @@ function safeError(error: unknown) {
   return ({
     ROOM_CASH_UNAVAILABLE: "Cash can only be recorded for issued food orders for a checked-in guest.",
     ROOM_CASH_BALANCE_CHANGED: "The amount exceeds the current balance. Refresh the order before trying again.",
+    ROOM_CANCELLATION_REVIEW: "Payment is on hold while cancellation is under review.",
     ROOM_DEBT_NO_BALANCE: "This order has no outstanding balance.",
     ROOM_DEBT_EXISTS: "This order is already in Debtors.",
     ROOM_DEBT_PHONE: "Enter a valid phone number for the guest.",
@@ -226,6 +228,10 @@ export async function POST(request: Request) {
         });
         if (!order) throw new Error("ROOM_CASH_UNAVAILABLE");
         const balance = orderBalance(order);
+        if (await transaction.auditLog.findFirst({
+          where: { ...pendingOrderCancellations, propertyId: actor.propertyId, entityId: order.id },
+          select: { id: true },
+        })) throw new Error("ROOM_CANCELLATION_REVIEW");
         if (input.action === "ROOM_DEBT") {
           if (balance <= 0n) throw new Error("ROOM_DEBT_NO_BALANCE");
           if (order.debt) throw new Error("ROOM_DEBT_EXISTS");

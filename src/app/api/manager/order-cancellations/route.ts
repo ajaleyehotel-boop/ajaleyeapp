@@ -1,8 +1,7 @@
 import { z } from "zod";
 import { authorizationStatus, requireCashHandoverManager } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
-import { passwordForRole } from "@/lib/account-password-policy";
-import { verifyAccountPasswordAttempt } from "@/lib/account-password-attempt";
+import { pendingOrderCancellations } from "@/lib/pending-order-cancellations";
 import { emitOperationalEvents, operationalAudience } from "@/lib/operational-events";
 import { cancellationOrderInclude, orderCancellationState } from "@/lib/order-cancellation";
 
@@ -11,7 +10,6 @@ const decisionSchema = z.object({
   id: z.string().min(1).max(80),
   decision: z.enum(["APPROVE", "REJECT"]),
   note: z.string().trim().min(5).max(500),
-  pin: passwordForRole("MANAGER"),
 });
 const pending = { action: "REQUEST_CANCELLATION", entityType: "Order", status: "Pending" };
 
@@ -22,11 +20,7 @@ export async function GET(request: Request) {
     if (!orderId) return Response.json({ error: "Select an order." }, { status: 400, headers });
     const rows = await prisma.auditLog.findMany({
       where: {
-        propertyId: manager.propertyId, entityId: orderId, entityType: "Order", status: "Pending",
-        OR: [
-          { action: "REQUEST_CANCELLATION" },
-          { action: "REQUEST_ORDER_EDIT", after: { path: ["correction", "change", "quantity"], equals: 0 } },
-        ],
+        ...pendingOrderCancellations, propertyId: manager.propertyId, entityId: orderId,
       },
       select: { id: true, action: true, after: true, description: true, user: { select: { name: true } } },
       orderBy: { createdAt: "desc" },
@@ -48,16 +42,17 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const manager = await requireCashHandoverManager();
+    if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
+      return Response.json({ error: "Send a JSON decision." }, { status: 415, headers });
+    }
     const parsed = decisionSchema.safeParse(await request.json().catch(() => null));
-    if (!parsed.success) return Response.json({ error: "Enter a decision, reason and manager PIN." }, { status: 400, headers });
-    const { id, decision, note, pin } = parsed.data;
-    const proof = await verifyAccountPasswordAttempt(manager.id, pin, 6, { recordLogin: false });
-    if (proof.status !== "VALID") return Response.json({ error: "Manager PIN verification failed." }, { status: proof.status === "LOCKED" ? 429 : 403, headers });
+    if (!parsed.success) return Response.json({ error: "Enter a decision and reason." }, { status: 400, headers });
+    const { id, decision, note } = parsed.data;
     const propertyId = manager.propertyId;
     const approved = decision === "APPROVE";
     const outcome = await prisma.$transaction(async tx => {
       const account = await tx.user.findFirst({
-        where: { id: manager.id, propertyId, active: true, role: "MANAGER", passwordVersion: proof.passwordVersion },
+        where: { id: manager.id, propertyId, active: true, role: "MANAGER" },
         select: { id: true },
       });
       if (!account) throw new Error("Manager verification changed. Verify again.");

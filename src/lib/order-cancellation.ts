@@ -1,3 +1,4 @@
+import { pendingOrderCancellations } from "@/lib/pending-order-cancellations";
 import type { Prisma } from "@prisma/client";
 import { emitOperationalEvents, operationalAudience } from "@/lib/operational-events";
 import { applyCorrection, correctionOrderInclude, prepareCorrection } from "@/lib/order-corrections";
@@ -60,11 +61,7 @@ export async function recordOrderCancellation(tx: Prisma.TransactionClient, inpu
   if (!order) throw new Error("Order unavailable");
   if (["DRAFT", "VOIDED", "CANCELLED"].includes(order.status)) throw new Error("Order is closed");
   const pending = await tx.auditLog.findFirst({ where: {
-    propertyId, entityType: "Order", entityId: orderId, status: "Pending",
-    OR: [
-      { action: "REQUEST_CANCELLATION" },
-      { action: "REQUEST_ORDER_EDIT", after: { path: ["foodCancellation"], equals: true } },
-    ],
+    ...pendingOrderCancellations, propertyId, entityId: orderId,
   }, select: { id: true } });
   if (pending) return { ok: true, cancelled: false, duplicate: true };
   const hasFood = Boolean(order.items?.length) || kitchen === true;

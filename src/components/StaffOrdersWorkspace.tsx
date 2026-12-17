@@ -79,7 +79,7 @@ export function StaffOrdersWorkspace({orders,checkout,canForwardGuestOrders=fals
     {chosen.guestContact&&<RoomOrderGuest contact={chosen.guestContact}/>}
     {chosen.awaitingForward&&<p>Waiting for Reception to forward this room order.</p>}
     <OrderServiceConfirmation key={`service-${chosen.id}`} order={chosen}/>
-    {!chosen.awaitingForward&& !["DRAFT","VOIDED","CANCELLED"].includes(chosen.status)&&checkout&&
+    {!chosen.awaitingForward && !chosen.cancelRequested && !["DRAFT","VOIDED","CANCELLED"].includes(chosen.status) && checkout &&
      <StaffPaymentsPage key={`payment-${chosen.id}`} data={checkout} orderId={chosen.id} inline/>}
     <OrderDetail order={chosen} readOnly hideItems/>
    </div></>}

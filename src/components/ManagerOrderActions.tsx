@@ -3,7 +3,6 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { Settings2 } from "lucide-react";
-import { ManualPinKeypad } from "@/components/ManualPinKeypad";
 import type { ManagerOrder } from "@/lib/manager-orders";
 
 const actions = ["Assign Staff", "Priority", "Request Explanation", "Review Cancellation"] as const;
@@ -18,7 +17,6 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [staff, setStaff] = useState<Staff[]>([]);
   const [requests, setRequests] = useState<RequestRow[]>([]);
-  const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState("");
@@ -29,7 +27,6 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
   async function open(next: Action) {
     setAction(next);
     setMessage("");
-    setPin("");
     setLoaded(false);
     setBusy(true);
     try {
@@ -57,8 +54,8 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
     const task = tasks.find(row => row.id === fields.get("task"));
     if (!cancellation && !assign && !task) return;
     const request = requests.find(row => row.id === fields.get("request"));
-    if (cancellation && (!request || pin.length !== 6)) return;
-    const body = cancellation ? { id: fields.get("request"), decision: fields.get("decision"), note: fields.get("note"), pin }
+    if (cancellation && !request) return;
+    const body = cancellation ? { id: fields.get("request"), decision: fields.get("decision"), note: fields.get("note") }
       : {
           idempotencyKey: crypto.randomUUID(),
           ...(assign ? {
@@ -71,7 +68,6 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
           }),
         };
     setBusy(true);
-    setPin("");
     setMessage("");
     try {
       const endpoint = !cancellation ? "/api/manager/tasks" : request?.kind === "item"
@@ -114,7 +110,6 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
         <label>Cancellation request<select name="request" required>{requests.map(row => <option key={row.id} value={row.id}>{row.item ?? (row.kind === "order" ? "Whole order" : "Item removal")} · {row.staff ?? "Staff"} · {row.reason}</option>)}</select></label>
         <label>Decision<select name="decision" defaultValue="" required><option value="" disabled>Select a decision</option><option value="APPROVE">Approve cancellation</option><option value="REJECT">Reject request</option></select></label>
         <label>Decision reason<input name="note" required minLength={5} maxLength={500}/></label>
-        <ManualPinKeypad label="Manager PIN" digits={6} value={pin} onChange={setPin} disabled={busy}/>
       </> : assign ? <>
         <label>Employee<select name="employee" defaultValue="" required><option value="" disabled>Select staff</option>{staff.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
         <label>Follow-up<input name="title" required minLength={3} maxLength={160} defaultValue={`Follow up on ${order.reference}`}/></label>
@@ -123,7 +118,7 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
         {action === "Priority" ? <label>Priority<select name="priority" defaultValue="HIGH">{["LOW", "NORMAL", "HIGH", "URGENT"].map(priority => <option key={priority}>{priority}</option>)}</select></label>
           : <label>Explanation requested<textarea name="note" required maxLength={1000}/></label>}
       </>}
-      <button type="submit" disabled={busy || (cancellation && pin.length !== 6)}>Save</button>
+      <button type="submit" disabled={busy}>Save</button>
     </form>}
     {busy && <p role="status">{loaded ? "Saving…" : "Loading…"}</p>}
     {message && <p role="status">{message}</p>}

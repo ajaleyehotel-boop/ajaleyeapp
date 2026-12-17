@@ -10,7 +10,7 @@ import { emitOperationalEvents, operationalAudience } from "@/lib/operational-ev
 
 const headers = { "Cache-Control": "private, no-store" };
 const schema = z.object({
-  id: z.uuid(), decision: z.enum(["APPROVE", "REJECT", "REFUND"]), pin: passwordForRole("MANAGER"),
+  id: z.uuid(), decision: z.enum(["APPROVE", "REJECT", "REFUND"]), pin: passwordForRole("MANAGER").optional(),
   note: z.string().trim().min(5).max(500), receipt: z.string().trim().max(100).optional(),
   amountMinor: z.number().int().positive().safe().optional(),
 });
@@ -44,7 +44,8 @@ export async function GET(request: Request) {
       }
       const details = event.after as { correction: OrderCorrection; reason: string; foodCancellation?: boolean };
       return { id: event.id, at: event.createdAt, by: event.user?.name ?? "Staff",
-        reference: details.correction.reference, correction: details.correction, reason: details.reason, foodCancellation: details.foodCancellation,
+        reference: details.correction.reference, correction: details.correction, reason: details.reason,
+        itemCancellation: details.correction.change.quantity === 0, foodCancellation: details.foodCancellation,
         outcome: event.action === "EDIT_ORDER" ? "Applied" : decisions.get(event.id)?.outcome ?? event.status,
         decision: decisions.get(event.id) };
     });
@@ -58,24 +59,35 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const manager = await requireCashHandoverManager();
+    if (request.headers.get("content-type")?.split(";")[0] !== "application/json") {
+      return Response.json({ error: "Send a JSON decision." }, { status: 415, headers });
+    }
     const parsed = schema.safeParse(await request.json().catch(() => null));
-    if (!parsed.success) return Response.json({ error: "Enter a decision, note and manager PIN." }, { status: 400, headers });
+    if (!parsed.success) return Response.json({ error: "Enter a valid decision and note." }, { status: 400, headers });
     const input = parsed.data;
-    const proof = await verifyAccountPasswordAttempt(manager.id, input.pin, 6, { recordLogin: false });
-    if (proof.status !== "VALID") return Response.json({ error: "Manager PIN verification failed." }, { status: proof.status === "LOCKED" ? 429 : 403, headers });
+    const scope = { id: input.id, propertyId: manager.propertyId, action: "REQUEST_ORDER_EDIT", status: "Pending", entityType: "Order" };
+    const submitted = await prisma.auditLog.findFirst({ where: scope, select: { after: true } });
+    if (!submitted) throw Error("This request is no longer pending.");
+    const details = submitted.after as { correction?: { change?: { quantity?: number } } } | null;
+    const needsPin = input.decision === "REFUND" || details?.correction?.change?.quantity !== 0;
+    if (needsPin && !input.pin) return Response.json({ error: "Enter your manager PIN." }, { status: 400, headers });
+    const proof = needsPin && input.pin
+      ? await verifyAccountPasswordAttempt(manager.id, input.pin, 6, { recordLogin: false }) : null;
+    if (proof && proof.status !== "VALID") return Response.json({ error: "Manager PIN verification failed." }, { status: proof.status === "LOCKED" ? 429 : 403, headers });
     const outcome = await prisma.$transaction(async tx => {
       const propertyId = manager.propertyId;
       await tx.$queryRaw`SELECT id FROM "AuditLog" WHERE id = ${input.id} AND "propertyId" = ${propertyId} FOR UPDATE`;
-      if (!await tx.user.findFirst({ where: { id: manager.id, active: true, role: "MANAGER", propertyId, passwordVersion: proof.passwordVersion }, select: { id: true } })) {
+      if (!await tx.user.findFirst({ where: { id: manager.id, active: true, role: "MANAGER", propertyId, ...(proof?.status === "VALID" ? { passwordVersion: proof.passwordVersion } : {}) }, select: { id: true } })) {
         throw Error("Manager verification changed. Verify again.");
       }
-      const event = await tx.auditLog.findFirst({ where: { id: input.id, propertyId, action: "REQUEST_ORDER_EDIT", status: "Pending", entityType: "Order" } });
+      const event = await tx.auditLog.findFirst({ where: scope });
       if (!event?.entityId) throw Error("This request is no longer pending.");
       if (event.userId === manager.id) throw Error("A different manager must review a pending correction.");
       if (await tx.auditLog.findFirst({ where: { propertyId, action: "REVIEW_ORDER_EDIT", after: { path: ["requestId"], equals: event.id } }, select: { id: true } })) {
         throw Error("This correction has already been reviewed.");
       }
       const pending = event.after as unknown as { correction: OrderCorrection; foodCancellation?: boolean };
+      if (!needsPin && pending.correction.change.quantity !== 0) throw Error("This request is no longer pending.");
       const order = await tx.order.findFirst({ where: { id: event.entityId, outlet: { propertyId } }, include: correctionOrderInclude });
       if (!order) throw Error("Order unavailable.");
       let result = "Rejected";
