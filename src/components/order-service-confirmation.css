@@ -6,3 +6,7 @@
 .drink-service-actions label { display: grid; gap: 4px; min-width: 0; }
 .drink-service-actions :is(input, select) { max-width: 100%; min-height: 44px; }
 .drink-service-actions select option { color: #142531; background: #fff; }
+
+.drink-service-menu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px; }
+.drink-service-menu-grid article { display: grid; gap: 6px; padding: 10px; border: 1px solid #345466; border-radius: 7px; }
+.drink-service-menu-grid h3 { margin: 0; }

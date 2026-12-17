@@ -1,3 +1,5 @@
+import { claimStationOrder, stationSubmittedOrder } from "@/lib/staff-station-order";
+import { terminalRules } from "@/lib/staff-service-rules";
 import { assertOrderCollector } from "@/lib/staff-cash-policy";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -32,7 +34,15 @@ export async function POST(request:Request){
    if(!d.id||!["PAY","MARK_UNPAID"].includes(d.action))throw Error("Choose an order and payment outcome.");
    const order=await tx.order.findFirst({where:{id:d.id,serviceType:{not:"CAR_WASH"},outlet:{propertyId:c.user.propertyId},status:{notIn:["DRAFT","VOIDED","CANCELLED"]},OR:[{originDevice:null},{NOT:pendingGuestOrder}]},include:{payments:{include:{refunds:true}},refunds:true,debt:true,staff:{select:{name:true}}}});if(!order)throw Error("Order is not routed to this POS.");
    if(order.serviceType==="LODGING"&&order.status==="OPEN")throw Error("Record lodging instalments under Reception / Rooms.");
-   assertOrderCollector(order.staffId,actor.user.id);
+   if (order.staffId !== actor.user.id) {
+    const point = terminalRules[c.user.staffId as keyof typeof terminalRules]?.point;
+    const stationCanCollect = order.staffId === c.user.id || order.intendedPaymentPoint === point ||
+      (point && point !== "RECEPTION" && ["INDOOR_BAR", "LOUNGE"].includes(order.intendedPaymentPoint ?? ""));
+    if (!stationCanCollect || !await stationSubmittedOrder(tx, c.user.propertyId, order.id, order.staffId)) {
+     assertOrderCollector(order.staffId,actor.user.id);
+    }
+    await claimStationOrder(tx, order.id, order.staffId, actor.user.id);
+   }
    if(!canCoverServiceLocations(actor.user)&&!actor.user.outlets.some(assignment=>assignment.outletId===order.outletId))throw Error("This order is outside your assigned service area.");
    const orderId = order.id;
    entityId=orderId;

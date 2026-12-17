@@ -1,7 +1,7 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 
 const m=vi.hoisted(()=>({
- context:vi.fn(),actor:vi.fn(),order:vi.fn(),audit:vi.fn(),proofUse:vi.fn(),stages:vi.fn(),update:vi.fn(),payments:vi.fn(),closeTickets:vi.fn(),notification:vi.fn(),detect:vi.fn(),product:vi.fn(),
+ context:vi.fn(),actor:vi.fn(),order:vi.fn(),audit:vi.fn(),proofUse:vi.fn(),stages:vi.fn(),update:vi.fn(),claim:vi.fn(),payments:vi.fn(),closeTickets:vi.fn(),notification:vi.fn(),detect:vi.fn(),product:vi.fn(),
 }));
 vi.mock("@/lib/staff-access",()=>({getStaffContext:m.context}));
 vi.mock("@/lib/staff-service-actor",()=>({serviceActor:m.actor}));
@@ -9,7 +9,7 @@ vi.mock("@/lib/discrepancy-detector",()=>({detectOperationalDiscrepancies:m.dete
 vi.mock("@/lib/ingredient-yields",()=>({trackServedIngredients:vi.fn()}));
 vi.mock("@/lib/prisma",()=>({prisma:{$transaction:async(fn:(tx:unknown)=>unknown)=>fn({
  auditLog:{findFirst:m.proofUse,findUnique:vi.fn().mockResolvedValue(null),findMany:m.stages,create:m.audit},
- productionTicket:{updateMany:m.closeTickets},order:{findFirst:m.order,update:m.update},payment:{findMany:m.payments},refund:{findMany:vi.fn().mockResolvedValue([])},notification:{create:m.notification},product:{findFirst:m.product},
+ productionTicket:{updateMany:m.closeTickets},order:{findFirst:m.order,update:m.update,updateMany:m.claim},payment:{findMany:m.payments},refund:{findMany:vi.fn().mockResolvedValue([])},notification:{create:m.notification},product:{findFirst:m.product},
 })}}));
 
 import {POST} from "./route";
@@ -38,6 +38,21 @@ describe("original staff service confirmation",()=>{
    totalMinor:{increment:300000n},items:{create:expect.objectContaining({productId:"rice",quantity:2,destination:"KITCHEN"})},
    productionTickets:{create:expect.objectContaining({department:"KITCHEN"})},
   })});
+ });
+ it("adds an item at the signed-in station without employee verification", async()=>{
+  m.order.mockResolvedValue(order({productionTickets:[], reference:"ORD-1", outlet:{type:"HOTEL"}}));
+  m.product.mockResolvedValue({id:"extra",name:"Extra beef",priceMinor:50000n,productionClass:"FOOD"});
+  expect((await POST(request({action:"ADD_ITEM",productId:"extra",quantity:3,verificationToken:undefined}))).status).toBe(200);
+  expect(m.actor).not.toHaveBeenCalled();
+  expect(m.update).toHaveBeenCalledWith({where:{id:"order"},data:expect.objectContaining({totalMinor:{increment:150000n}})});
+ });
+ it("assigns a station-submitted order to the employee who first verifies a service action", async()=>{
+  m.order.mockResolvedValue(order({staffId:"pos", items:[{destination:"KITCHEN"}]}));
+  m.stages.mockResolvedValue([{action:"KITCHEN_STAGE",description:"COLLECTED"}]);
+  m.proofUse.mockImplementation(async ({where})=>where.after?.path?.[0]==="stationSubmitted"?{id:"station-order"}:null);
+  m.claim.mockResolvedValue({count:1});
+  expect((await POST(request())).status).toBe(200);
+  expect(m.claim).toHaveBeenCalledWith({where:{id:"order",staffId:"pos"},data:{staffId:"staff"}});
  });
  it("rejects legacy Kitchen writes at every shared POS",async()=>{const response=await POST(request({action:"ACCEPT"}));expect(response.status).toBe(403);expect(await response.json()).toEqual({error:"Kitchen production is available only in the dedicated Kitchen Station app."});expect(m.actor).not.toHaveBeenCalled();expect(m.audit).not.toHaveBeenCalled()});
  it("rejects serving another staff member's order",async()=>{m.order.mockResolvedValue(order({staffId:"other"}));expect((await POST(request())).status).toBe(400);expect(m.audit).not.toHaveBeenCalled()});

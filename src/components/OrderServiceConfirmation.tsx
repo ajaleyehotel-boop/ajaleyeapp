@@ -1,7 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ExtraProteinServings } from "@/components/ExtraProteinServings";
+import { MenuMealChoices } from "@/components/MenuMealChoices";
+import { MenuQuantity } from "@/components/MenuQuantity";
+import { groupGuestMenu, isExtraProteinCategory } from "@/lib/guest-menu";
 import { StaffServiceVerification } from "@/components/StaffServiceVerification";
 import { money, operation } from "@/components/StaffRedesignUI";
 import type { RedesignOrder } from "@/lib/staff-redesign";
@@ -9,9 +13,9 @@ import { canRecordService, drinkServiceStatus, productionServiceLabel } from "@/
 import "./order-service-confirmation.css";
 
 type Action = "SERVE" | "DRINK_READY" | "ACCEPT_DRINKS" | "SERVE_DRINK" | "CANCEL_DRINK" |
-  "SERVE_ALL_DRINKS" | "CANCEL_ALL_DRINKS" | "ADD_ITEM" | "CANCEL";
-type Selection = { action: Action; label: string; itemId?: string; productId?: string; quantity?: number; text?: string };
-type MenuItem = { id: string; name: string; priceMinor: number; productionClass: "FOOD" | "DRINK" };
+  "SERVE_ALL_DRINKS" | "CANCEL_ALL_DRINKS" | "CANCEL";
+type Selection = { action: Action; label: string; itemId?: string; text?: string };
+type MenuItem = { id: string; name: string; category: string; priceMinor: number; productionClass: "FOOD" | "DRINK" };
 
 export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
   const router = useRouter();
@@ -20,6 +24,15 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<"add" | "cancel" | null>(null);
   const [products, setProducts] = useState<MenuItem[] | null>(null);
+  const [menuTab, setMenuTab] = useState<"FOOD" | "DRINK">("FOOD");
+  const [menuSearch, setMenuSearch] = useState("");
+  const [menuIndex, setMenuIndex] = useState(0);
+  const addition = useRef<{ key: string; id: string } | null>(null);
+  const menuCards = groupGuestMenu((products ?? []).filter(item => item.productionClass === menuTab && !isExtraProteinCategory(item.category)))
+    .filter(card => card.choices.some(({ product }) => product.name.toLowerCase().includes(menuSearch.trim().toLowerCase())));
+  const menuPages = Math.max(1, Math.ceil(menuCards.length / 6));
+  const menuPage = Math.min(menuIndex, menuPages - 1);
+  const extras = (products ?? []).filter(item => item.productionClass === "FOOD" && isExtraProteinCategory(item.category));
   const drinks = order.items.filter(item => item.destination !== "KITCHEN");
   const food = order.items.find(item => item.destination === "KITCHEN");
   const cancelledDrinks = order.cancelledDrinks ?? [];
@@ -37,6 +50,7 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
 
   async function showMenu() {
     setEditing(editing === "add" ? null : "add");
+    setMessage("");
     setOpen(null);
     if (products !== null) return;
     try {
@@ -46,6 +60,24 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       setProducts(result.products);
     } catch {
       setMessage("The menu could not load. Try again.");
+    }
+  }
+
+  async function addMenuItem(product: Pick<MenuItem, "id" | "name">, quantity: number) {
+    if (busy) return;
+    const key = `${order.id}:${product.id}:${quantity}`;
+    if (addition.current?.key !== key) addition.current = { key, id: crypto.randomUUID() };
+    setBusy(true);
+    setMessage("");
+    try {
+      await operation({ action: "ADD_ITEM", eventId: addition.current.id, orderId: order.id, productId: product.id, quantity });
+      addition.current = null;
+      setMessage(`Added ${quantity} × ${product.name}.`);
+      router.refresh();
+    } catch (failure) {
+      setMessage(failure instanceof Error ? failure.message : "The order could not be updated.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -85,21 +117,25 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       {!["DRAFT", "CANCELLED", "VOIDED", "COMPLETED"].includes(order.status) && !order.cancelRequested &&
         <button type="button" disabled={busy} onClick={() => { setOpen(null); setEditing(editing === "cancel" ? null : "cancel"); }}>Cancel order</button>}
     </div>
-    {editing === "add" && (products ? <form className="drink-service-actions" onSubmit={event => {
-      event.preventDefault();
-      const fields = new FormData(event.currentTarget);
-      const product = products.find(item => item.id === fields.get("product"));
-      if (!product) return;
-      const quantity = Number(fields.get("quantity"));
-      setOpen({ action: "ADD_ITEM", label: `Add ${quantity} × ${product.name}`, productId: product.id, quantity });
-    }}>
-      <label>Menu item <select name="product" required defaultValue="">
-        <option value="" disabled>Select a menu item</option>
-        {products.map(product => <option key={product.id} value={product.id}>{product.name} · {money(product.priceMinor)}</option>)}
-      </select></label>
-      <label>Quantity <input name="quantity" type="number" min={1} max={99} defaultValue={1} required/></label>
-      <button type="submit" disabled={busy || !products.length}>Review addition</button>
-    </form> : !message && <p>Loading menu…</p>)}
+    {editing === "add" && (products ? <section className="drink-service-menu" aria-label="Add items to order">
+      <div className="drink-service-actions">
+        <button type="button" aria-pressed={menuTab === "FOOD"} onClick={() => { setMenuTab("FOOD"); setMenuIndex(0); }}>Food</button>
+        <button type="button" aria-pressed={menuTab === "DRINK"} onClick={() => { setMenuTab("DRINK"); setMenuIndex(0); }}>Drinks</button>
+        <label>Search menu <input type="search" value={menuSearch} onChange={event => { setMenuSearch(event.target.value); setMenuIndex(0); }}/></label>
+      </div>
+      <div className="drink-service-menu-grid">{menuCards.slice(menuPage * 6, (menuPage + 1) * 6).map(card =>
+        <MenuMealChoices key={card.id} card={card}>{(product, selectors) => <article>
+          <h3>{card.name}</h3>{selectors}<strong>{money(product.priceMinor)}</strong>
+          <MenuQuantity key={product.id} name={product.name} maximum={99} disabled={busy} onAdd={count => void addMenuItem(product, count)}/>
+        </article>}</MenuMealChoices>)}</div>
+      {!menuCards.length && <p>No matching menu items.</p>}
+      {menuPages > 1 && <nav className="r7-menu-pagination" aria-label="Add items menu pages">
+        <button type="button" disabled={menuPage === 0} onClick={() => setMenuIndex(menuPage - 1)}>Previous</button>
+        <span>Page {menuPage + 1} of {menuPages}</span>
+        <button type="button" disabled={menuPage + 1 === menuPages} onClick={() => setMenuIndex(menuPage + 1)}>Next</button>
+      </nav>}
+      <ExtraProteinServings products={extras} quantity={() => 0} onAdd={(product, count) => void addMenuItem(product, count)} disabled={busy}/>
+    </section> : !message && <p>Loading menu…</p>)}
     {editing === "cancel" && <form className="drink-service-actions" onSubmit={event => {
       event.preventDefault();
       const text = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
@@ -111,7 +147,7 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
     {open && <section>
       <p>{open.label}</p>
       <button type="button" onClick={() => setOpen(null)} disabled={busy}>Go back</button>
-      <StaffServiceVerification key={`${open.action}-${open.itemId ?? open.productId ?? ""}`} purpose="ORDER" submitLabel="Verify and save" onVerified={async proof => {
+      <StaffServiceVerification key={`${open.action}-${open.itemId ?? ""}`} purpose="ORDER" submitLabel="Verify and save" onVerified={async proof => {
         setBusy(true);
         setMessage("");
         try {
