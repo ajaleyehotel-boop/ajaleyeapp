@@ -1,3 +1,4 @@
+import { barServiceOutletOptions, isBarService } from "@/lib/service-location-label";
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -21,7 +22,7 @@ export async function GET() {
       prisma.product.findMany({ where: { propertyId: owner.propertyId, active: true }, select: { id: true, name: true, category: true }, orderBy: { name: "asc" } }),
       prisma.purchaseOrder.findMany({ where: { propertyId: owner.propertyId }, take: 10, orderBy: { createdAt: "desc" }, select: { id: true, reference: true, status: true, totalMinor: true, createdAt: true, supplier: { select: { name: true } }, outlet: { select: { name: true } }, _count: { select: { items: true } } } }),
     ]);
-    return NextResponse.json({ connected: true, staff: { id: owner.id, name: owner.name }, outlets: sharedInventoryStores(outlets), suppliers, products, orders: orders.map(order => ({ ...order, totalMinor: Number(order.totalMinor) })) }, { headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ connected: true, staff: { id: owner.id, name: owner.name }, outlets: barServiceOutletOptions(outlets), suppliers, products, orders: orders.map(order => ({ ...order, totalMinor: Number(order.totalMinor) })) }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     const status = authorizationStatus(error);
     if (status) return NextResponse.json({ error: status === 401 ? "Unauthorized" : "Forbidden" }, { status });
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
       if (!outlet || !supplier || products.length !== new Set(data.items.map(item => item.productId)).size) throw new Error("INVALID_REFERENCE");
       const productTypes = new Map(products.map(item=>[item.id,item.productionClass]));
       if(data.items.some(item=>isCartonUnit(item.purchaseUnit)&&productTypes.get(item.productId)!=="DRINK"))throw new Error("INVALID_CARTON");
-      if(outlet.type==="BAR"&&data.items.some(item=>productTypes.get(item.productId)!=="DRINK"))throw new Error("INVALID_BAR");
+      if(isBarService(outlet.type)&&data.items.some(item=>productTypes.get(item.productId)!=="DRINK"))throw new Error("INVALID_BAR");
       const total = data.items.reduce((sum, item) => sum + Math.round(item.estimatedUnitCostMinor * item.quantity), 0);
       const reference = `PO-${new Date().getFullYear()}-${randomUUID().slice(0, 6).toUpperCase()}`;
       const status = data.action === "submit" ? "PENDING_APPROVAL" : "DRAFT";

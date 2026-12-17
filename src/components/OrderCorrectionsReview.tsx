@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ManualPinKeypad } from "@/components/ManualPinKeypad";
 import type { OrderCorrection } from "@/lib/order-corrections";
 
@@ -13,23 +13,74 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
   const [rows, setRows] = useState<Row[]>([]);
   const [message, setMessage] = useState("");
   const [selected, setSelected] = useState("");
-  const [decision, setDecision] = useState("APPROVE");
+  const [decision, setDecision] = useState("");
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
-  async function load() {
-    const response = await fetch(`/api/management/order-corrections?portal=${portal}`, { cache:"no-store" });
-    const data = await response.json();
-    if (!response.ok) throw Error(data.error);
-    setRows(data.rows);
-  }
-  useEffect(() => { void load().catch(error => setMessage(error.message)); }, [portal]);
-  return <section className={portal === "owner" ? "money-panel" : "staff-panel"}>
+  const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState("");
+  const requestRef = useRef<AbortController | null>(null);
+  const openedLink = useRef("");
+  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const selectedRow = rows.find(row => row.id === selected && row.outcome === "Pending");
+  const selectedId = selectedRow?.id;
+  const load = useCallback(async () => {
+    requestRef.current?.abort();
+    const controller = new AbortController();
+    requestRef.current = controller;
+    try {
+      const response = await fetch(`/api/management/order-corrections?portal=${portal}`, { cache:"no-store", signal:controller.signal });
+      const data = await response.json();
+      if (!response.ok) throw Error(data.error);
+      if (!controller.signal.aborted) {
+        setRows(data.rows);
+        setLoaded(true);
+        setLoadError("");
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setLoadError(error instanceof Error ? error.message : "Could not load order corrections.");
+    }
+  }, [portal]);
+  useEffect(() => {
+    const refreshVisible = () => { if (document.visibilityState === "visible") void load(); };
+    void load();
+    const timer = window.setInterval(refreshVisible, 10000);
+    document.addEventListener("visibilitychange", refreshVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshVisible);
+      requestRef.current?.abort();
+    };
+  }, [load]);
+  useEffect(() => {
+    if (portal !== "manager") return;
+    const openLinkedRequest = () => {
+      const hash = window.location.hash;
+      if (hash === openedLink.current) return;
+      const row = rows.find(item => hash === `#correction-${item.id}` && item.outcome === "Pending");
+      if (!row) return;
+      openedLink.current = hash;
+      setSelected(row.id);
+      setDecision("");
+      setPin("");
+      setMessage("");
+    };
+    openLinkedRequest();
+    window.addEventListener("hashchange", openLinkedRequest);
+    return () => window.removeEventListener("hashchange", openLinkedRequest);
+  }, [portal, rows]);
+  useEffect(() => {
+    if (!selectedId) return;
+    reviewHeading.current?.scrollIntoView?.({ block: "center" });
+    reviewHeading.current?.focus({ preventScroll: true });
+  }, [selectedId]);
+  return <section id="order-corrections" className={portal === "owner" ? "money-panel" : "staff-panel"}>
     <h2>Order corrections</h2>
-    <button type="button" onClick={() => void load().catch(error => setMessage(error.message))}>Refresh corrections</button>
+    <button type="button" onClick={() => void load()}>Refresh corrections</button>
+    {loadError && <p role="alert">{loadError}</p>}
     {message && <p role="status">{message}</p>}
     <div className="table-scroll" style={{ overflowX:"auto" }}><table style={{ minWidth:700 }}>
       <thead><tr>{["Order","Staff / WAT","Original","Proposed","Reason","Decision"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
-      <tbody>{rows.map(row => <tr key={row.id}>
+      <tbody>{rows.map(row => <tr key={row.id} id={`correction-${row.id}`}>
         <td>{row.correction.reference}</td><td>{row.by}<br/>{time(row.at)}</td>
         {[row.correction.before,row.correction.after].map((snapshot,index) => <td key={index}>
           {snapshot.item && <div>{snapshot.quantity} × {snapshot.item}</div>}
@@ -37,22 +88,23 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
           {snapshot.note && <div>{snapshot.note}</div>}
         </td>)}
         <td>{row.reason}</td><td>{row.outcome}{row.decision && <div>{row.decision.manager} · {time(row.decision.at)}<br/>{row.decision.note} {row.decision.refundReference}</div>}
-          {portal === "manager" && row.outcome === "Pending" && <button type="button" onClick={() => {
-            setSelected(row.id); setPin(""); setDecision("APPROVE"); setMessage("");
-          }}>Review</button>}</td>
+          {portal === "manager" && row.outcome === "Pending" && <button type="button" aria-expanded={selectedId === row.id} disabled={busy} onClick={() => {
+            setSelected(row.id); setPin(""); setDecision(""); setMessage("");
+          }}>{selectedId === row.id ? "Reviewing…" : "Review"}</button>}</td>
       </tr>)}</tbody>
     </table></div>
-    {!rows.length && <p>No order corrections recorded.</p>}
-    {selected && <form className="staff-handover-filter" onSubmit={async event => {
+    {!loadError && !loaded && <p role="status">Loading order corrections…</p>}
+    {!loadError && loaded && !rows.length && <p>No submitted order corrections.</p>}
+    {selectedRow && <form className="staff-handover-filter" key={selectedRow.id} onSubmit={async event => {
       event.preventDefault();
-      if (pin.length !== 4 || busy) return;
+      if (!decision || pin.length !== 4 || busy) return;
       const fields = new FormData(event.currentTarget);
       const entered = pin;
       setPin(""); setBusy(true); setMessage("");
       try {
         const response = await fetch("/api/management/order-corrections", { method:"POST",
           headers:{"Content-Type":"application/json"}, body:JSON.stringify({
-            id:selected, decision, pin:entered, note:fields.get("note"),
+            id:selectedRow.id, decision, pin:entered, note:fields.get("note"),
             ...(decision === "REFUND" ? { receipt:fields.get("receipt"), amountMinor:Math.round(Number(fields.get("amount"))*100) } : {}),
           }) });
         const data = await response.json();
@@ -61,9 +113,12 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
       } catch (error) { setMessage(error instanceof Error ? error.message : "Could not save decision."); }
       finally { setBusy(false); }
     }} autoComplete="off">
-      <p>Orders with payment or production history keep their original records. Use Record refund only after the money has been returned.</p>
-      <label>Decision <select value={decision} onChange={event => setDecision(event.target.value)}>
-        <option value="APPROVE">Approve correction or record resolution</option><option value="REJECT">Reject</option>
+      <h3 tabIndex={-1} ref={reviewHeading}>Reviewing {selectedRow.correction.reference}</h3>
+      <p>{selectedRow.reason}</p>
+      {selectedRow.correction.protectedRecord && <p>Approval records the resolution. Any refund should be recorded after the money is returned.</p>}
+      <label>Decision <select required value={decision} onChange={event => setDecision(event.target.value)}>
+        <option value="" disabled>Select a decision</option>
+        <option value="APPROVE">{selectedRow.correction.protectedRecord ? "Accept and record resolution" : "Accept and apply correction"}</option><option value="REJECT">Reject</option>
         <option value="REFUND">Record refund</option>
       </select></label>
       {decision === "REFUND" && <>
@@ -72,7 +127,7 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
       </>}
       <label>Decision note <input name="note" minLength={5} maxLength={500} required/></label>
       <ManualPinKeypad label="Manager PIN" value={pin} onChange={setPin} disabled={busy}/>
-      <button type="submit" disabled={busy || pin.length !== 4}>Save decision</button>
+      <button type="submit" disabled={busy || !decision || pin.length !== 4}>Save decision</button>
       <button type="button" onClick={() => { setSelected(""); setPin(""); }}>Close</button>
     </form>}
   </section>;

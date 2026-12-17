@@ -61,7 +61,7 @@ export function ProductionConfiguration() {
     <header><div><h2>Production routing configuration</h2></div>
       <span>{products.filter(product => !product.productionClass).length} require configuration</span>
     </header>
-    <p>Food routes to Kitchen. Drinks route to the selected Indoor Bar or Lounge destination.</p>
+    <p>Food routes to Kitchen. Drinks route to Bar Services.</p>
     <div className="production-routing-pages" onTouchStart={startSwipe} onTouchEnd={endSwipe}
       onTouchCancel={() => { touchStart.current = null; }}>
       <div className="table-scroll"><table>

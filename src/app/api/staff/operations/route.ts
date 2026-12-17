@@ -1,4 +1,4 @@
-import { applyCorrection, correctionInput, correctionOrderInclude, prepareCorrection } from "@/lib/order-corrections";
+import { correctionInput, correctionOrderInclude, prepareCorrection } from "@/lib/order-corrections";
 import { claimStationOrder, stationSubmittedOrder } from "@/lib/staff-station-order";
 import { saleProductFilter } from "@/lib/stock-units";
 import { destinationForProduct } from "@/lib/production-policy";
@@ -14,6 +14,8 @@ import {detectOperationalDiscrepancies} from "@/lib/discrepancy-detector";
 import {canCoverServiceLocations,terminalRules} from "@/lib/staff-service-rules";
 import { trackServedIngredients } from "@/lib/ingredient-yields";
 import { guestOrderSource } from "@/lib/room-service-routing";
+import { emitOperationalEvent, emitOperationalEvents, operationalAudience } from "@/lib/operational-events";
+import { cancellationNeedsVerification, recordOrderCancellation } from "@/lib/order-cancellation";
 const count=z.number().int().min(0).max(9999);
 const schema=z.object({correction:correctionInput.optional(),eventId:z.string().uuid(),verificationToken:z.string().optional(),deviceId:z.string().optional(),orderId:z.string().optional(),itemId:z.string().optional(),productId:z.string().optional(),action:z.enum(["ACCEPT","PREPARE","READY","COLLECT","PRODUCTION","KITCHEN_ONLY","SERVE","DRINK_READY","ACCEPT_DRINKS","NOTE","CANCEL","CORRECTION","EDIT_ORDER","HANDOVER","ADD_ITEM",...drinkLineActions]),quantity:z.number().int().min(1).max(99).optional(),text:z.string().trim().max(500).optional(),received:count.optional(),prepared:count.optional(),rejected:count.optional(),extras:count.optional(),remakes:count.optional(),waste:count.optional()});
 export async function GET() {
@@ -50,13 +52,13 @@ export async function POST(request:Request){
  const context=c;
  try{const result=await prisma.$transaction(async tx=>{
   const c=context;
-  const operationHash=createHash("sha256").update(JSON.stringify({action:d.action,orderId:d.orderId??null,itemId:d.itemId??null,productId:d.productId??null,text:d.text??null,received:d.received??null,prepared:d.prepared??null,rejected:d.rejected??null,extras:d.extras??null,remakes:d.remakes??null,waste:d.waste??null,...(d.quantity === undefined ? {} : { quantity:d.quantity }),...(d.correction ? { correction:d.correction } : {})})).digest("hex");const previous=await tx.auditLog.findUnique({where:{id:d.eventId}});if(previous){if(previous.userId!==actorUser.id||(previous.after as Record<string,unknown>|null)?.operationHash!==operationHash)throw Error("IDEMPOTENCY_KEY_REUSED");return{ok:true,duplicate:true}}
+  const operationHash=createHash("sha256").update(JSON.stringify({action:d.action,orderId:d.orderId??null,itemId:d.itemId??null,productId:d.productId??null,text:d.text??null,received:d.received??null,prepared:d.prepared??null,rejected:d.rejected??null,extras:d.extras??null,remakes:d.remakes??null,waste:d.waste??null,...(d.quantity === undefined ? {} : { quantity:d.quantity }),...(d.correction ? { correction:d.correction } : {})})).digest("hex");const previous=await tx.auditLog.findUnique({where:{id:d.eventId}});if(previous){if(previous.userId!==actorUser.id||(previous.after as Record<string,unknown>|null)?.operationHash!==operationHash)throw Error("IDEMPOTENCY_KEY_REUSED");return{ok:true,duplicate:true,...(d.action==="CANCEL"?{cancelled:previous.action==="CANCEL_ORDER"}:{}),...(previous.action==="REQUEST_ORDER_EDIT"?{reviewRequired:true,correctionId:previous.id}:{})}}
   if("verificationId" in attribution&&attribution.verificationId&&await tx.auditLog.findFirst({where:{propertyId:c.user.propertyId,after:{path:["verificationId"],equals:String(attribution.verificationId)}}}))throw Error("Verification already used. Verify staff again.");
   const drinkAction = drinkLineActions.find(action => action === d.action);
   const order=await tx.order.findFirst({where:{id:d.orderId,outlet:{propertyId:c.user.propertyId}},include:{items:{include:{product:{select:{name:true}}}},productionTickets:{select:{department:true,status:true}},outlet:{select:{type:true}}}});if(!order)throw Error("Order unavailable");
   const assignment=actorUser.outlets.find(item=>item.outletId===order.outletId);const terminal=terminalRules[c.user.staffId as keyof typeof terminalRules];
   const serviceType=stationAction||canCoverServiceLocations(actorUser)?order.outlet.type:assignment?.outlet.type;
-  const barHandlesGuestDrinks = ["ACCEPT_DRINKS", "SERVE_DRINK", "SERVE_ALL_DRINKS"].includes(d.action)
+  const barHandlesGuestDrinks = ["ACCEPT_DRINKS", "SERVE_DRINK", "SERVE_ALL_DRINKS", "CANCEL"].includes(d.action)
    && order.originDevice === guestOrderSource && order.intendedPaymentPoint === "RECEPTION"
    && (terminal?.point === "INDOOR_BAR" || terminal?.point === "LOUNGE") && c.allowed.includes("indoor-bar")
    && order.items.some(item => item.destination === "INDOOR_BAR" || item.destination === "LOUNGE");
@@ -77,29 +79,33 @@ export async function POST(request:Request){
    if(!createdHere)throw Error("Open this order at its original or assigned service station.");
   }
   if(["CANCELLED","VOIDED"].includes(order.status)&&!["NOTE","CORRECTION"].includes(d.action))throw Error("Order is closed");
-  if(order.status==="COMPLETED"&&!["NOTE","CORRECTION","SERVE","DRINK_READY","SERVE_DRINK","SERVE_ALL_DRINKS","EDIT_ORDER"].includes(d.action))throw Error("Order is closed");
-  if (stationCancellation && d.action === "CANCEL" && (
-   order.productionTickets.some(ticket => ticket.department !== "KITCHEN" && ticket.status === "COLLECTED"
-    && order.items.some(item => item.destination === ticket.department))
-   || await tx.auditLog.findFirst({ where: {
-    propertyId: c.user.propertyId, entityType: "Order", entityId: order.id,
-    action: { in: ["MARK_SERVED", "DRINK_READY", "SERVE_DRINK", "SERVE_ALL_DRINKS"] },
-   }, select: { id: true } })
-  )) throw Error("Service has already been recorded. Verify staff to request cancellation.");
+  if(order.status==="COMPLETED"&&!["NOTE","CORRECTION","SERVE","DRINK_READY","SERVE_DRINK","SERVE_ALL_DRINKS","EDIT_ORDER","CANCEL"].includes(d.action))throw Error("Order is closed");
+  if (d.action === "CANCEL") {
+   if (!d.text) throw Error("A cancellation reason is required");
+   return recordOrderCancellation(tx, {
+    orderId: order.id, propertyId: c.user.propertyId, userId: actorUser.id, eventId: d.eventId,
+    reason: d.text, operationHash, attribution, verified: Boolean(employee),
+   });
+  }
   if (mayClaim) await claimStationOrder(tx, order.id, order.staffId, actorUser.id);
   if (d.action === "EDIT_ORDER") {
    if (!d.correction || !d.text || d.text.length < 5) throw Error("Enter a correction and a reason.");
    const snapshot = await tx.order.findUnique({ where: { id: order.id }, include: correctionOrderInclude });
    if (!snapshot) throw Error("Order unavailable");
    const correction = await prepareCorrection(tx, snapshot, c.user.propertyId, d.correction);
-   if (!correction.reviewRequired) await applyCorrection(tx, snapshot, correction);
+   const duplicate = await tx.auditLog.findFirst({where:{
+    propertyId:c.user.propertyId, entityType:"Order", entityId:order.id, userId:actorUser.id,
+    action:"REQUEST_ORDER_EDIT", status:"Pending", after:{path:["operationHash"],equals:operationHash},
+   },select:{id:true}});
+   if (duplicate) return {ok:true,duplicate:true,reviewRequired:true,correctionId:duplicate.id};
    await tx.auditLog.create({ data: {
     id: d.eventId, propertyId: c.user.propertyId, userId: actorUser.id, module: "Staff Orders",
-    action: correction.reviewRequired ? "REQUEST_ORDER_EDIT" : "EDIT_ORDER", status: correction.reviewRequired ? "Pending" : "Success",
-    entityType: "Order", entityId: order.id, description: `${correction.reviewRequired ? "Requested correction for" : "Corrected"} ${order.reference}: ${d.text}`,
+    action: "REQUEST_ORDER_EDIT", status: "Pending",
+    entityType: "Order", entityId: order.id, description: `Requested correction for ${order.reference}: ${d.text}`,
     before: correction.before, after: { correction, reason: d.text, operationHash, ...attribution },
    } });
-   return { ok: true, reviewRequired: correction.reviewRequired };
+   await emitOperationalEvents(tx, operationalAudience(c.user.propertyId, "Order", order.id, "ORDER_CORRECTION_REQUESTED", 0));
+   return { ok: true, reviewRequired: true, correctionId:d.eventId };
   }
   if (d.action === "ADD_ITEM") {
    if (!d.productId || !d.quantity || ["LODGING", "CAR_WASH"].includes(order.serviceType) ||
@@ -131,6 +137,10 @@ export async function POST(request:Request){
     entityType:"Order", entityId:order.id, description:`Added ${d.quantity} × ${product.name} to ${order.reference}`,
     after:{operationHash, productId:product.id, quantity:d.quantity, totalMinor:Number(total), ...attribution},
    }});
+   if (destination === "KITCHEN") await emitOperationalEvent(tx, {
+    propertyId:c.user.propertyId,audience:"STAFF",entityType:"Order",entityId:order.id,
+    eventType:"KITCHEN_ORDER_UPDATED",recordVersion:0,targetDepartment:"KITCHEN",
+   });
    return {ok:true};
   }
   if (drinkAction) {
@@ -143,6 +153,9 @@ export async function POST(request:Request){
     description: `${result.cancelled.length ? "Cancelled" : "Served"} ${result.itemIds.length} drink line(s) on ${order.reference}`,
     after: { operationHash, itemIds: result.itemIds, cancelled: result.cancelled, ...attribution },
    } });
+   if (result.cancelled.length) await emitOperationalEvents(tx, operationalAudience(
+    c.user.propertyId, "Order", order.id, "ORDER_ITEMS_CANCELLED", 0, { staffBroadcast:true },
+   ));
    return { ok: true, orderCompleted: result.orderCompleted };
   }
   let action=d.action as string;const description=d.text??(d.action==="DRINK_READY"?"Confirmed drinks served":d.action);
@@ -195,7 +208,6 @@ export async function POST(request:Request){
      entityType:"Order",entityId:order.id,description:"Drinks served",after:{terminal:c.user.staffId},
     }});
    }
-  }else if(d.action==="CANCEL"){if(!d.text)throw Error("A cancellation reason is required");action="REQUEST_CANCELLATION";
   }else if(["CORRECTION","HANDOVER"].includes(d.action)){if(!d.text)throw Error("Enter the reason and requested change");action=`REQUEST_${d.action}`;
   }else if(d.action==="NOTE"&&!d.text)throw Error("Enter a note");
   await tx.auditLog.create({data:{id:d.eventId,propertyId:c.user.propertyId,userId:actorUser.id,module:"Staff Orders",action,status:action.startsWith("REQUEST_")?"Pending":"Success",entityType:"Order",entityId:order.id,description,after:{operationHash,action:d.action,text:d.text??null,received:d.received??null,prepared:d.prepared??null,rejected:d.rejected??null,extras:d.extras??null,remakes:d.remakes??null,waste:d.waste??null,itemId:d.itemId??null,...attribution,shiftId:null,terminal:c.user.staffId}}});
@@ -214,7 +226,7 @@ export async function POST(request:Request){
    "Sign in at a service station.", "Open this order at its original or assigned service station.", "Order is closed",
    "Kitchen must record collection before service", "Confirm drinks were served first",
    "Drinks service is outside your assigned service area", "A cancellation reason is required",
-   "Service has already been recorded. Verify staff to request cancellation.",
+   cancellationNeedsVerification,
    "Enter the reason and requested change", "Enter a note", "Enter a correction and a reason.",
    "The order changed. Refresh and review it before saving.", "This order cannot be edited.", "Choose an item on this order.",
    "Use Cancel order to remove the last item, or choose a positive replacement quantity.", "Choose an available replacement from the same service area.",

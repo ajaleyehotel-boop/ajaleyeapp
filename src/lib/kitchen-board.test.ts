@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ findMany: vi.fn() }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/prisma", () => ({ prisma: { productionTicket: { findMany: mocks.findMany } } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { productionTicket: { findMany: mocks.findMany }, auditLog: { findMany: async () => [] } } }));
 
 import { getKitchenBoard } from "@/lib/kitchen-board";
 

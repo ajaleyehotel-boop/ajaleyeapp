@@ -1,3 +1,4 @@
+import { serviceLocationLabel } from "@/lib/service-location-label";
 import "server-only";
 
 import { deletedAccountDomain } from "@/lib/deleted-account";
@@ -115,7 +116,7 @@ export async function getManagerStaffData(userId: string): Promise<ManagerStaffD
         staffId: person.staffId ?? "Not assigned",
         name: person.name,
         email: person.email,
-        outlets: person.outlets.map((assignment) => assignment.outlet.name),
+        outlets: [...new Set(person.outlets.map(assignment => serviceLocationLabel(assignment.outlet.name)))],
         permissions: person.permissions,
         status: person.active ? "ACTIVE" : "INACTIVE",
         pinConfigured: Boolean(person.transactionPinHash),

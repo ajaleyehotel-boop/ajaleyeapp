@@ -21,7 +21,7 @@ function useAllowedSections() {
   return allowed;
 }
 export function StaffBrand() {
-  return <div className="staff-nav-wordmark"><img src="/ajaleye/brand/wordmark-dark.webp" alt="Ajaleye Hotel · Bar · Lounge" /></div>;
+  return <div className="staff-nav-wordmark"><img src="/ajaleye/brand/wordmark-dark.webp" alt="Ajaleye Hotel" /></div>;
 }
 export function StaffSidebar({ className = "", name, staffId, clarifications = 0 }: { className?: string; name: string; staffId?: string | null; activeShift: boolean; clarifications?: number }) {
   const path = usePathname();

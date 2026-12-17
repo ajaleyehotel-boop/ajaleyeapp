@@ -2,8 +2,10 @@ import { beforeEach,describe,expect,it,vi } from "vitest";
 import { SignJWT } from "jose";
 const m=vi.hoisted(()=>({context:vi.fn(),user:vi.fn(),shift:vi.fn(),assignment:vi.fn(),prior:vi.fn(),transaction:vi.fn(),auditFind:vi.fn(),auditCreate:vi.fn(),products:vi.fn(),outlet:vi.fn(),tableFind:vi.fn(),tableUpdate:vi.fn(),reservation:vi.fn(),hallBooking:vi.fn(),create:vi.fn()}));
 vi.mock("@/lib/staff-access",()=>({getStaffContext:m.context}));
+vi.mock("@/lib/operational-events",()=>({emitOperationalEvent:vi.fn()}));
 vi.mock("@/lib/prisma",()=>({prisma:{user:{findUnique:m.user},shift:{findFirst:m.shift},userOutlet:{findFirst:m.assignment},order:{findUnique:m.prior},$transaction:m.transaction}}));
 import { POST } from "./route";
+import { emitOperationalEvent } from "@/lib/operational-events";
 async function request(overrides:Record<string,unknown>={},claims:Record<string,unknown>={}){const token=await new SignJWT({purpose:"ORDER",staffId:"staff-1",shiftId:"shift-1",deviceId:"device-1",posAccountId:"pos-1",propertyId:"hotel-1",pinVersion:2,...claims}).setProtectedHeader({alg:"HS256"}).setIssuedAt().setExpirationTime("10m").setJti("verification-1").sign(new TextEncoder().encode(process.env.AUTH_SECRET));return new Request("http://localhost/api/staff/orders",{method:"POST",body:JSON.stringify({idempotencyKey:"937999ba-cbe3-490a-b964-2fc621e693bc",verificationToken:token,shiftId:"shift-1",occurredAt:new Date().toISOString(),deviceId:"device-1",serviceLocation:"WALK_IN",intendedPaymentPoint:"RECEPTION",items:[{productId:"food-1",quantity:2,destination:"KITCHEN"}],...overrides})})}
 describe("order attribution at a shared POS",()=>{
  beforeEach(()=>{vi.clearAllMocks();process.env.AUTH_SECRET="test-only-secret-at-least-thirty-two-characters";m.context.mockResolvedValue({user:{id:"pos-1",staffId:"RCP-01",propertyId:"hotel-1",permissions:["pos.login"]},allowed:["new"]});m.user.mockResolvedValue({id:"staff-1",name:"Tunde",active:true,role:"MANAGER",propertyId:"hotel-1",transactionPinVersion:2,permissions:["order.create"],outlets:[{outletId:"hotel-outlet"},{outletId:"bar-outlet"},{outletId:"lounge-outlet"}]});m.shift.mockResolvedValue(null);m.assignment.mockResolvedValue({});m.prior.mockResolvedValue(null);m.auditFind.mockResolvedValue(null);m.auditCreate.mockResolvedValue({});m.products.mockResolvedValue([{id:"food-1",name:"Jollof Rice",category:"Meals",priceMinor:400000,productionClass:"FOOD"}]);m.outlet.mockImplementation(async({where})=>({id:typeof where.id==="string"?where.id:where.type==="BAR"?"bar-outlet":where.type==="LOUNGE"?"lounge-outlet":"hotel-outlet"}));m.tableFind.mockResolvedValue({id:"table-1",outletId:"lounge-outlet"});m.tableUpdate.mockResolvedValue({});m.reservation.mockResolvedValue({id:"reservation-1",guestId:"guest-1",room:{outletId:"hotel-outlet"}});m.hallBooking.mockResolvedValue({id:"hall-booking-1"});m.create.mockResolvedValue({id:"order-1",reference:"ORD-1"});m.transaction.mockImplementation(async fn=>fn({auditLog:{findFirst:m.auditFind,create:m.auditCreate},product:{findMany:m.products},outlet:{findFirst:m.outlet},diningTable:{findFirst:m.tableFind,update:m.tableUpdate},reservation:{findFirst:m.reservation},hallBooking:{findFirst:m.hallBooking},order:{create:m.create}}));});
@@ -13,6 +15,17 @@ describe("order attribution at a shared POS",()=>{
   expect(m.user).not.toHaveBeenCalled();
   expect(m.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({staffId:"pos-1",totalMinor:800000})}));
   expect(m.auditCreate).toHaveBeenCalledWith({data:expect.objectContaining({userId:"pos-1",after:expect.objectContaining({stationSubmitted:true})})});
+  expect(emitOperationalEvent).toHaveBeenCalledExactlyOnceWith(expect.anything(),expect.objectContaining({
+   entityId:"order-1",audience:"STAFF",targetDepartment:"KITCHEN",eventType:"KITCHEN_ORDER_RECEIVED",
+  }));
+ });
+ it("does not alert Kitchen about a drinks-only order",async()=>{
+  m.products.mockResolvedValue([{id:"drink",name:"Malt",priceMinor:50000,productionClass:"DRINK"}]);
+  const response=await POST(await request({verificationToken:undefined,serviceLocation:"INDOOR_BAR",intendedPaymentPoint:"INDOOR_BAR",
+   items:[{productId:"drink",quantity:1,destination:"INDOOR_BAR"}],
+  }));
+  expect(response.status).toBe(201);
+  expect(emitOperationalEvent).not.toHaveBeenCalled();
  });
  it("creates an Indoor Bar order only in an assigned Bar outlet",async()=>{const response=await POST(await request({serviceLocation:"INDOOR_BAR",intendedPaymentPoint:"INDOOR_BAR"}));expect(response.status).toBe(201);expect(m.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({outletId:"bar-outlet",tableId:null,serviceLocation:"INDOOR_BAR",intendedPaymentPoint:"INDOOR_BAR"})}))});
  it("creates a Lounge order in an assigned outlet without a table number",async()=>{expect((await POST(await request({serviceLocation:"LOUNGE",intendedPaymentPoint:"LOUNGE"}))).status).toBe(201);expect(m.tableFind).not.toHaveBeenCalled();expect(m.create).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({outletId:"lounge-outlet",tableId:null})}))});
@@ -33,5 +46,5 @@ describe("order attribution at a shared POS",()=>{
  it("requires fresh verification after a token has been used",async()=>{m.auditFind.mockResolvedValue({id:"old-audit"});expect((await POST(await request())).status).toBe(400);expect(m.create).not.toHaveBeenCalled()});
  it("rechecks that the employee remains active",async()=>{m.user.mockResolvedValue({active:false});expect((await POST(await request())).status).toBe(400);expect(m.create).not.toHaveBeenCalled()});
  it("does not transfer another employee's existing order",async()=>{m.prior.mockResolvedValue({staffId:"different-staff",originDevice:"device-1"});expect((await POST(await request())).status).toBe(400);expect(m.create).not.toHaveBeenCalled()});
- it("returns the same order for a safe retry instead of creating a duplicate",async()=>{m.prior.mockResolvedValue({id:"order-1",reference:"ORD-1",staffId:"staff-1",originDevice:"device-1"});const response=await POST(await request({specialRequests:"Corrected draft"}));expect(response.status).toBe(200);expect(await response.json()).toEqual({id:"order-1",reference:"ORD-1",alreadySaved:true});expect(m.create).not.toHaveBeenCalled()});
+ it("returns the same order for a safe retry instead of creating a duplicate",async()=>{m.prior.mockResolvedValue({id:"order-1",reference:"ORD-1",staffId:"staff-1",originDevice:"device-1"});const response=await POST(await request({specialRequests:"Corrected draft"}));expect(response.status).toBe(200);expect(await response.json()).toEqual({id:"order-1",reference:"ORD-1",alreadySaved:true});expect(m.create).not.toHaveBeenCalled();expect(emitOperationalEvent).not.toHaveBeenCalled()});
 });

@@ -51,7 +51,6 @@ export async function prepareCorrection(tx: Prisma.TransactionClient, order: Cor
       totalMinor: (order.totalMinor + delta).toString() },
     line: lineChanged && item ? { id: item.id, productId: replacement?.id ?? item.productId, quantity, destination: item.destination,
       unitMinor: unit.toString(), deltaMinor: delta.toString() } : null,
-    reviewRequired: protectedRecord || order.productionTickets.some(ticket => ticket.status !== "NEW"),
     protectedRecord,
   };
 }

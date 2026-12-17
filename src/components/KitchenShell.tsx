@@ -26,7 +26,7 @@ export function KitchenShell({ context, children, title = "Kitchen Board", descr
   ];
   return <PortalIdleSession portal="kitchen"><div className="kitchen-app-shell">
     <aside className="kitchen-app-sidebar">
-      <Image src="/ajaleye/brand/wordmark-dark.webp" alt="Ajaleye Hotel · Bar · Lounge" width={190} height={56} priority/>
+      <Image src="/ajaleye/brand/wordmark-dark.webp" alt="Ajaleye Hotel" width={190} height={56} priority/>
       <div className="kitchen-app-title"><ChefHat/><span><b>Kitchen Station</b><small>Independent production record</small></span></div>
       <nav aria-label="Kitchen sections">{links.map(item => { const Icon = item.icon; return <Link key={item.href} href={item.href} aria-current={path === item.href ? "page" : undefined}><Icon/><span>{item.label}</span></Link>; })}</nav>
       <div className="kitchen-app-boundary"><ShieldCheck/><p><b>No POS access</b><small>No prices, payments, rooms or sales editing.</small></p></div>

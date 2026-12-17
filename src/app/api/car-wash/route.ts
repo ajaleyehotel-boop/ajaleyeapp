@@ -32,7 +32,8 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("SAVE_DEBT"), jobId: id, name: z.string().trim().min(2).max(120),
     phone: z.string().trim().max(30).refine(value => /^\+?[0-9 ()-]+$/.test(value) && /^\d{7,15}$/.test(value.replace(/\D/g, ""))),
-    email: z.email().max(180).optional(), promisedDate: z.iso.date().optional(),
+    email: z.email().max(180).optional(),
+    promisedDate: z.iso.date().optional(), // Preserve the payload of older offline submissions.
   }),
   z.object({ action: z.literal("SAVE_RATE"), rateId: id.optional(), name: z.string().trim().min(2).max(70), priceMinor: money }),
   z.object({ action: z.literal("REMOVE_RATE"), rateId: id }),
@@ -354,14 +355,11 @@ export async function POST(request: Request) {
           description = `Recorded receipt ${payment.reference} for ${job.order.reference}`;
         } else {
           if (balance <= 0n) throw new WashError("The job has no unpaid balance.");
-          const today = orderDateKey(recordedAt.toISOString());
-          if (payload.promisedDate && payload.promisedDate < today) throw new WashError("Choose today or a future promised payment date.");
-          const debt = { customerName: payload.name, phone: payload.phone, email: payload.email ?? null, promisedDate: new Date(`${payload.promisedDate ?? today}T00:00:00Z`) };
+          const debt = { customerName: payload.name, phone: payload.phone, email: payload.email ?? null };
           await tx.orderDebt.upsert({
             where: { orderId: job.orderId }, create: { ...debt, orderId: job.orderId, ...(offline ? { recordedAt } : {}) },
             update: { customerName: debt.customerName, phone: debt.phone,
-              ...(payload.email === undefined ? {} : { email: debt.email }),
-              ...(payload.promisedDate ? { promisedDate: debt.promisedDate } : {}) },
+              ...(payload.email === undefined ? {} : { email: debt.email }) },
           });
           hasDebt = true;
           description = `Recorded the unpaid balance for ${job.order.reference}`;

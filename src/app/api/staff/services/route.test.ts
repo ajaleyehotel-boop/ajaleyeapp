@@ -12,7 +12,7 @@ describe("safe service payment processing",()=>{
  it("rejects payment by a different staff member",async()=>{m.order.mockResolvedValue({id:"order-1",staffId:"another-staff"});expect((await POST(request())).status).toBe(400);expect(m.payment).not.toHaveBeenCalled()});
  it("rejects payment outside the verified employee's outlet assignment",async()=>{m.order.mockResolvedValue({id:"order-1",outletId:"other",staffId:"cashier-1"});expect((await POST(request())).status).toBe(400);expect(m.payment).not.toHaveBeenCalled()});
  it("records the amount paid and saves the unpaid balance under the customer",async()=>{
-  const response=await POST(request({amount:500000,customerName:"Test Customer",phone:"08000000000",promisedDate:"2099-12-31"}));
+  const response=await POST(request({amount:500000,customerName:"Test Customer",phone:"08000000000"}));
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({receipt:{amount:500000,balance:500000}});
   expect(m.debt).toHaveBeenCalledWith(expect.objectContaining({create:expect.objectContaining({orderId:"order-1",customerName:"Test Customer"})}));
@@ -61,7 +61,7 @@ describe("safe service payment processing",()=>{
   })});
  });
  it("keeps an unserved order open after either partial or full payment",async()=>{
-  const partial=await POST(request({amount:500000,customerName:"Test Customer",phone:"08000000000",promisedDate:"2099-12-31"}));
+  const partial=await POST(request({amount:500000,customerName:"Test Customer",phone:"08000000000"}));
   expect(await partial.json()).toMatchObject({orderCompleted:false,receipt:{balance:500000}});
   expect(m.orderUpdate).not.toHaveBeenCalled();
   const paid=await POST(request());
@@ -69,9 +69,9 @@ describe("safe service payment processing",()=>{
   expect(m.orderUpdate).not.toHaveBeenCalled();
  });
  it("records debtor details with no email without creating a payment or closing the order",async()=>{
-  const response=await POST(request({action:"MARK_UNPAID",customerName:"Test Customer",phone:"08000000000",promisedDate:"2099-12-31"}));
+  const response=await POST(request({action:"MARK_UNPAID",customerName:"Test Customer",phone:"08000000000"}));
   expect(response.status).toBe(200);
-  expect(m.debt).toHaveBeenCalledWith(expect.objectContaining({where:{orderId:"order-1"},create:expect.objectContaining({customerName:"Test Customer",email:null,promisedDate:new Date("2099-12-31T00:00:00Z")})}));
+  expect(m.debt).toHaveBeenCalledWith(expect.objectContaining({where:{orderId:"order-1"},create:expect.objectContaining({customerName:"Test Customer",email:null})}));
   expect(m.payment).not.toHaveBeenCalled();
   expect(m.orderUpdate).not.toHaveBeenCalled();
   expect(JSON.stringify(m.audit.mock.calls)).not.toContain("08000000000");

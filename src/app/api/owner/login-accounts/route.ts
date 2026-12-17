@@ -13,8 +13,8 @@ import { deletedAccountDomain } from "@/lib/deleted-account";
 const stations = [
   { id: "CWS-01", name: "Car Wash Station", outlet: "HOTEL" as const, permission: "car-wash.station", portal: "staff" },
   { id: "RCP-01", name: "Reception POS", outlet: "HOTEL" as const, permission: "pos.login", portal: "staff" },
-  { id: "IBR-01", name: "Indoor Bar POS", outlet: "BAR" as const, permission: "pos.login", portal: "staff" },
-  { id: "LNG-01", name: "Lounge POS", outlet: "LOUNGE" as const, permission: "pos.login", portal: "staff" },
+  { id: "IBR-01", name: "Bar Services POS", outlet: "BAR" as const, permission: "pos.login", portal: "staff" },
+  { id: "LNG-01", name: "Bar Services POS", outlet: "LOUNGE" as const, permission: "pos.login", portal: "staff" },
   { id: "KIT-01", name: "Kitchen Station", outlet: "RESTAURANT" as const, permission: "kitchen.station", portal: "kitchen" },
 ];
 const stationId = z.enum(["RCP-01", "IBR-01", "LNG-01", "KIT-01", "CWS-01"]);

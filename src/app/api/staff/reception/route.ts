@@ -37,7 +37,7 @@ const checkoutCredit=z.object({
  action:z.literal("CHECK_OUT_ON_CREDIT"),reservationId:z.string().min(1),
  customerName:z.string().trim().min(2).max(120),phone:z.string().trim().max(30)
   .refine(value=>/^[+0-9()\s-]+$/.test(value)&&value.replace(/\D/g,"").length>=7),
- dueDate:z.string().date(),reason:z.enum(["REGULAR","ACQUAINTANCE"]),
+ reason:z.enum(["REGULAR","ACQUAINTANCE"]),
  expectedBalanceMinor:z.number().int().safe().positive(),
 });
 const roomPayment=paymentDetails.omit({lodgers:true}).extend({
@@ -45,7 +45,7 @@ const roomPayment=paymentDetails.omit({lodgers:true}).extend({
  amountNaira:nairaAmountSchema.refine(amount=>amount>0n),
 });
 
-const schema=z.discriminatedUnion("action",[z.object({action:z.literal("OUTSTANDING"),reservationId:z.string().min(1),reason:z.string().trim().min(1).max(120),dueDate:z.string().date(),notes:z.string().trim().max(500).optional()}),z.object({action:z.literal("CREATE"),name:z.string().trim().min(2).max(120),phone:z.string().trim().min(7).max(30),roomId:z.string().min(1).optional(),roomIds:z.array(z.string().min(1)).nonempty().optional(),checkIn:z.string().date(),checkOut:z.string().date(),nights:nightsField.optional(),checkInNow:z.boolean().optional(),payment:walkInPayment.optional(),deposits:reservationDepositsSchema.optional()}),z.object({action:z.enum(["CHECK_IN","CHECK_OUT","ASSIGN_ROOM","SHOW_ROOM_PIN"]),reservationId:z.string().min(1),roomId:z.string().optional(),reason:z.string().trim().max(500).optional()})]);
+const schema=z.discriminatedUnion("action",[z.object({action:z.literal("OUTSTANDING"),reservationId:z.string().min(1),reason:z.string().trim().min(1).max(120),notes:z.string().trim().max(500).optional()}),z.object({action:z.literal("CREATE"),name:z.string().trim().min(2).max(120),phone:z.string().trim().min(7).max(30),roomId:z.string().min(1).optional(),roomIds:z.array(z.string().min(1)).nonempty().optional(),checkIn:z.string().date(),checkOut:z.string().date(),nights:nightsField.optional(),checkInNow:z.boolean().optional(),payment:walkInPayment.optional(),deposits:reservationDepositsSchema.optional()}),z.object({action:z.enum(["CHECK_IN","CHECK_OUT","ASSIGN_ROOM","SHOW_ROOM_PIN"]),reservationId:z.string().min(1),roomId:z.string().optional(),reason:z.string().trim().max(500).optional()})]);
 async function markCheckedIn(
  tx: Prisma.TransactionClient,
  propertyId: string,
@@ -258,8 +258,8 @@ export async function POST(request:Request){
   if(!guest?.phone)throw Error("A contact number is required before submitting an outstanding balance");
   const duplicate=await tx.notification.findFirst({where:{propertyId:c.user.propertyId,entityType:"OutstandingBalanceRequest",entityId:r.id,readAt:null}});
   if(duplicate)throw Error("An outstanding balance request is already awaiting management review");
-  await tx.notification.create({data:{propertyId:c.user.propertyId,type:"APPROVAL",title:`Outstanding balance: ${r.reference}`,body:`${guest.name} · ${guest.phone} · NGN ${(amountMinor/100).toFixed(2)} · Due ${d.dueDate} · ${d.reason}. ${d.notes??""} Requested by ${actor.user.name}. No debt or write-off has been created.`,entityType:"OutstandingBalanceRequest",entityId:r.id}});
-  await tx.auditLog.create({data:{propertyId:c.user.propertyId,userId:actor.user.id,module:"Reservations",action:"REQUEST_OUTSTANDING_BALANCE",status:"Pending",entityType:"Reservation",entityId:r.id,description:`Outstanding balance review requested for ${r.reference}`,after:{amountMinor,reason:d.reason,dueDate:d.dueDate,notes:d.notes??null,...attribution}}});
+  await tx.notification.create({data:{propertyId:c.user.propertyId,type:"APPROVAL",title:`Outstanding balance: ${r.reference}`,body:`${guest.name} · ${guest.phone} · NGN ${(amountMinor/100).toFixed(2)} · ${d.reason}. ${d.notes??""} Requested by ${actor.user.name}. No debt or write-off has been created.`,entityType:"OutstandingBalanceRequest",entityId:r.id}});
+  await tx.auditLog.create({data:{propertyId:c.user.propertyId,userId:actor.user.id,module:"Reservations",action:"REQUEST_OUTSTANDING_BALANCE",status:"Pending",entityType:"Reservation",entityId:r.id,description:`Outstanding balance review requested for ${r.reference}`,after:{amountMinor,reason:d.reason,notes:d.notes??null,...attribution}}});
   return{ok:true};
  }
  if(d.action==="ASSIGN_ROOM"){
@@ -328,7 +328,6 @@ export async function POST(request:Request){
   const lateRate=lateCheckoutRate(r.checkOutAt,actualCheckOutAt);
   const lateDue=lateCheckoutBalance(r.orders,r.id,r.checkOutAt,r.room.roomType.baseRateMinor,actualCheckOutAt);
   if(d.action==="CHECK_OUT_ON_CREDIT"){
-   if(d.dueDate<orderDateKey(new Date().toISOString()))throw Error("Choose a promised payment date of today or later.");
    if(outstanding+lateDue!==BigInt(d.expectedBalanceMinor))throw Error("The balance changed. Refresh and review the guest bill.");
    const orderIds=unpaid.map(order=>order.id);
    if(lateDue>0n){
@@ -340,11 +339,11 @@ export async function POST(request:Request){
     }});
     orderIds.push(fee.id);
    }
-   const details={customerName:capitalizePersonName(d.customerName),phone:d.phone,promisedDate:new Date(`${d.dueDate}T00:00:00Z`)};
+   const details={customerName:capitalizePersonName(d.customerName),phone:d.phone};
    for(const orderId of orderIds){
     await tx.orderDebt.upsert({where:{orderId},create:{orderId,...details},update:details});
    }
-   await tx.auditLog.create({data:{propertyId,userId:actor.user.id,module:"Reservations",action:"REGISTER_CHECKOUT_DEBT",status:"Success",entityType:"Reservation",entityId:r.id,description:`Registered checkout debt for ${r.reference}`,after:{...attribution,reason:d.reason,dueDate:d.dueDate,amountMinor:d.expectedBalanceMinor,lateCheckoutMinor:Number(lateDue),lateCheckoutRate:lateRate,orderIds}}});
+   await tx.auditLog.create({data:{propertyId,userId:actor.user.id,module:"Reservations",action:"REGISTER_CHECKOUT_DEBT",status:"Success",entityType:"Reservation",entityId:r.id,description:`Registered checkout debt for ${r.reference}`,after:{...attribution,reason:d.reason,amountMinor:d.expectedBalanceMinor,lateCheckoutMinor:Number(lateDue),lateCheckoutRate:lateRate,orderIds}}});
   }else if(outstanding>0n){
    throw Error("Settle the guest bill or register the balance under Debtors before checkout.");
   }else if(d.action==="PAY_LATE_CHECKOUT"){

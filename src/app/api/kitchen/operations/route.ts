@@ -5,6 +5,8 @@ import { detectOperationalDiscrepancies } from "@/lib/discrepancy-detector";
 import { getKitchenContext } from "@/lib/kitchen-access";
 import { verifyKitchenVerification } from "@/lib/kitchen-verification";
 import { orderBalance } from "@/lib/accounting";
+import { emitOperationalEvent } from "@/lib/operational-events";
+import { cancellationNeedsVerification, recordOrderCancellation } from "@/lib/order-cancellation";
 import { prisma } from "@/lib/prisma";
 import {
   recordItemIssue,
@@ -18,7 +20,7 @@ const schema = z.object({
   eventId: z.string().uuid(),
   verificationToken: z.string().min(20).optional(),
   deviceId: z.string().trim().min(1).max(80),
-  action: z.enum(["ACCEPT", "PREPARE", "PRODUCTION", "ISSUE", "READY", "COLLECT", "KITCHEN_ONLY", "ROOM_CASH_PAYMENT", "ROOM_DEBT"]),
+  action: z.enum(["ACCEPT", "PREPARE", "PRODUCTION", "ISSUE", "READY", "COLLECT", "KITCHEN_ONLY", "ROOM_CASH_PAYMENT", "ROOM_DEBT", "CANCEL"]),
   orderId: z.string().trim().min(1).optional(),
   itemId: z.string().trim().min(1).optional(),
   productId: z.string().trim().min(1).optional(),
@@ -31,7 +33,7 @@ const schema = z.object({
   waste: count.optional(),
   issued: count.optional(),
   amountMinor: z.number().int().min(1).max(10_000_000_000).optional(),
-  promisedDate: z.iso.date().optional(),
+  promisedDate: z.iso.date().optional(), // Retained in hashes for retries from older clients.
   phone: z.string().trim().max(30).optional(),
   quantities: z.array(z.object({ itemId: z.string().trim().min(1), quantity: count })).max(50).optional(),
 }).superRefine((input, context) => {
@@ -45,8 +47,8 @@ const schema = z.object({
     return;
   }
   required(input.orderId, "orderId");
+  if (input.action === "CANCEL") required(input.text, "text");
   if (input.action === "ROOM_CASH_PAYMENT") required(input.amountMinor, "amountMinor");
-  if (input.action === "ROOM_DEBT") required(input.promisedDate, "promisedDate");
   if (input.action === "PRODUCTION") {
     required(input.itemId, "itemId");
     for (const field of ["received", "prepared", "rejected", "extras", "remakes", "waste"] as const) required(input[field], field);
@@ -89,7 +91,6 @@ function safeError(error: unknown) {
     ROOM_DEBT_NO_BALANCE: "This order has no outstanding balance.",
     ROOM_DEBT_EXISTS: "This order is already in Debtors.",
     ROOM_DEBT_PHONE: "Enter a valid phone number for the guest.",
-    ROOM_DEBT_DATE: "Choose a promised payment date of today or later.",
     WRONG_PRODUCTION_DEPARTMENT: "Select a valid Kitchen item.",
     PRODUCTION_REASON_REQUIRED: "Enter a reason for rejection, extra portions, remakes or waste.",
     PRODUCTION_TICKET_NOT_FOUND: "The Kitchen ticket is unavailable.",
@@ -106,6 +107,9 @@ function safeError(error: unknown) {
     IDEMPOTENCY_KEY_REUSED: "This saved action identifier was already used for different details.",
     KITCHEN_VERIFICATION_REPLAY: "Verify your Staff ID and PIN again for this action.",
     KITCHEN_ACCEPTANCE_REQUIRED: "This action requires a ticket accepted at this Kitchen Station by an active Kitchen employee.",
+    "Order unavailable": "This order is unavailable at the Kitchen Station.",
+    "Order is closed": "This order has already been closed.",
+    [cancellationNeedsVerification]: cancellationNeedsVerification,
   } as Record<string, string>)[code] ?? "The Kitchen action could not be saved. Refresh the board and try again.";
 }
 
@@ -136,6 +140,14 @@ export async function POST(request: Request) {
   const digest = operationHash(input);
   try {
     const result = await prisma.$transaction(async transaction => {
+      if (input.action === "CANCEL" && !proof) {
+        return recordOrderCancellation(transaction, {
+          orderId: input.orderId!, propertyId: context.station.propertyId, userId: context.station.id,
+          eventId: input.eventId, reason: input.text!, operationHash: digest,
+          attribution: { stationAccountId: context.station.id, stationId: context.station.staffId, deviceId: input.deviceId },
+          verified: false, kitchen: true,
+        });
+      }
       const acceptance = proof ? null : await transaction.productionEvent.findFirst({
         where: { propertyId: context.station.propertyId, department: "KITCHEN", type: "ACCEPTED", orderId: input.orderId!, stationAccountId: context.station.id },
         orderBy: { occurredAt: "desc" },
@@ -169,7 +181,7 @@ export async function POST(request: Request) {
         ) {
           throw new Error("IDEMPOTENCY_KEY_REUSED");
         }
-        return { ok: true, duplicate: true };
+        return { ok: true, duplicate: true, ...(input.action === "CANCEL" ? { cancelled: previous.action === "CANCEL_ORDER" } : {}) };
       }
       if (proof && await transaction.auditLog.findFirst({
         where: {
@@ -194,6 +206,11 @@ export async function POST(request: Request) {
         employeeStaffId: employee.staffId,
       };
 
+      if (input.action === "CANCEL") return recordOrderCancellation(transaction, {
+        orderId: input.orderId!, propertyId: actor.propertyId, userId: employee.id,
+        eventId: input.eventId, reason: input.text!, operationHash: digest, attribution, verified: true, kitchen: true,
+      });
+
       if (input.action === "ROOM_CASH_PAYMENT" || input.action === "ROOM_DEBT") {
         const order = await transaction.order.findFirst({
           where: {
@@ -217,17 +234,14 @@ export async function POST(request: Request) {
           if (!phone || !/^[+0-9()\s-]+$/.test(phone) || phone.replace(/\D/g, "").length < 7) {
             throw new Error("ROOM_DEBT_PHONE");
           }
-          const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", dateStyle: "short" }).format(new Date());
-          if (input.promisedDate! < today) throw new Error("ROOM_DEBT_DATE");
           await transaction.orderDebt.create({ data: {
             orderId: order.id, customerName: guest.name, phone, email: guest.email,
-            promisedDate: new Date(`${input.promisedDate}T00:00:00Z`),
           } });
           await transaction.auditLog.create({ data: {
             id: input.eventId, propertyId: actor.propertyId, userId: employee.id, module: "Kitchen Station",
             action: "ROOM_DEBT", status: "Success", entityType: "Order", entityId: order.id,
             description: `Recorded outstanding room-service debt for ${order.reference}`,
-            after: { operationHash: digest, amountMinor: Number(balance), promisedDate: input.promisedDate, ...attribution },
+            after: { operationHash: digest, amountMinor: Number(balance), ...attribution },
           } });
           return { ok: true };
         }
@@ -364,6 +378,10 @@ export async function POST(request: Request) {
           next: next as "ACCEPTED" | "PREPARING" | "READY" | "COLLECTED",
           reason: input.text,
         });
+        if (input.action === "ACCEPT") await emitOperationalEvent(transaction, {
+          propertyId: actor.propertyId, audience: "STAFF", entityType: "Order", entityId: order.id,
+          eventType: "KITCHEN_ORDER_ACCEPTED", recordVersion: 0, targetDepartment: "KITCHEN",
+        });
         description = next;
       }
 
@@ -397,11 +415,14 @@ export async function POST(request: Request) {
       return { ok: true, duplicate: false };
     }, { isolationLevel: "Serializable" });
 
-    if (!result.duplicate && ["PRODUCTION", "ISSUE", "READY", "COLLECT", "KITCHEN_ONLY"].includes(input.action)) {
+    if (!("duplicate" in result && result.duplicate) && ["PRODUCTION", "ISSUE", "READY", "COLLECT", "KITCHEN_ONLY"].includes(input.action)) {
       await detectOperationalDiscrepancies(context.station.propertyId).catch(() => undefined);
     }
     return NextResponse.json(result, { headers });
   } catch (error) {
+    if (error instanceof Error && error.message === cancellationNeedsVerification) {
+      return NextResponse.json({ error: cancellationNeedsVerification, verificationRequired: true }, { status: 403, headers });
+    }
     const verificationError = error instanceof Error && ["KITCHEN_VERIFICATION_REPLAY", "KITCHEN_ACCEPTANCE_REQUIRED"].includes(error.message);
     return NextResponse.json({ error: safeError(error) }, { status: verificationError ? 403 : 400, headers });
   }

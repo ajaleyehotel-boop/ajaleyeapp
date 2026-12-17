@@ -58,7 +58,7 @@ async function employeeDebts(propertyId: string, staffId: string) {
     return {
       id: debt.orderId, customer: debt.customerName, phone: debt.phone, reference: debt.order.reference,
       room: room?.displayName || room?.number || null, recordedAt: debt.recordedAt.toISOString(),
-      promisedDate: debt.promisedDate.toISOString().slice(0, 10), total: Number(total),
+      total: Number(total),
       paid: Number(total > balance ? total - balance : 0n), balance: Number(balance),
     };
   });

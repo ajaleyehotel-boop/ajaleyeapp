@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { getStaffContext } from "@/lib/staff-access";
 import { canCoverServiceLocations, staffMayPerformService, terminalRules } from "@/lib/staff-service-rules";
 import { saleProductFilter } from "@/lib/stock-units";
+import { emitOperationalEvent } from "@/lib/operational-events";
 const schema=z.object({idempotencyKey:z.string().uuid(),verificationToken:z.string().optional(),shiftId:z.string().optional(),occurredAt:z.string().datetime(),deviceId:z.string().min(1).max(80),serviceLocation:z.enum(["ROOM","INDOOR_BAR","LOUNGE","WALK_IN"]),tableId:z.string().optional(),reservationId:z.string().optional(),specialRequests:z.string().trim().max(200).optional(),intendedPaymentPoint:z.enum(["RECEPTION","INDOOR_BAR","LOUNGE"]),items:z.array(z.object({productId:z.string().min(1),quantity:z.number().int().min(1).max(99),destination:z.enum(["KITCHEN","INDOOR_BAR","LOUNGE"])})).min(1).max(50)});
 export async function POST(request:Request){
  const c=await getStaffContext();if(!c?.allowed.includes("new"))return NextResponse.json({error:"Sign in at an authorized POS centre."},{status:403});
@@ -71,6 +72,10 @@ export async function POST(request:Request){
    const lines=products.map(p=>{const line=items.get(p.id)!;const destination=destinationForProduct({productionClass:p.productionClass,serviceLocation:data.serviceLocation,requestedDestination:line.destination});return{productId:p.id,quantity:line.quantity,unitPriceMinor:p.priceMinor,totalMinor:Number(p.priceMinor)*line.quantity,destination}});const departments=[...new Set(lines.map(i=>i.destination))];
     const order=await tx.order.create({data:{reference:`ORD-${new Date().getFullYear()}-${randomUUID().slice(0,6).toUpperCase()}`,idempotencyKey:data.idempotencyKey,outletId:outlet.id,staffId:actor.id,shiftId:null,tableId:table?.id??null,reservationId:reservation?.id,guestId:reservation?.guestId,createdAt:new Date(data.occurredAt),serviceLocation:data.serviceLocation==="LOUNGE"?"INDOOR_BAR":data.serviceLocation,originDevice:data.deviceId,serviceType:data.serviceLocation==="ROOM"?"ROOM_SERVICE":data.serviceLocation==="WALK_IN"?"WALK_IN":"DINE_IN",status:lines.some(i=>i.destination==="KITCHEN")?"SENT_TO_KITCHEN":"OPEN",intendedPaymentPoint:defaultPaymentPoint(data.serviceLocation),specialRequests:data.specialRequests,subtotalMinor:subtotal,totalMinor:subtotal,items:{create:lines},productionTickets:{create:departments.map(department=>({reference:`PRD-${randomUUID().slice(0,8).toUpperCase()}`,propertyId:c.user.propertyId,department}))}},select:{id:true,reference:true}});
    await tx.auditLog.create({data:{propertyId:c.user.propertyId,userId:actor.id,module:"Staff Orders",action:"CREATE_ORDER",status:"Success",entityType:"Order",entityId:order.id,description:`${order.reference} created at ${data.serviceLocation} by ${actor.name}`,after:{posAccountId:c.user.id,posTerminal:c.user.staffId,...(payload?.jti ? {verificationId:payload.jti} : {stationSubmitted:true}),deviceId:data.deviceId,shiftId:null,serviceLocation:data.serviceLocation}}});
+    if(departments.includes("KITCHEN"))await emitOperationalEvent(tx,{
+     propertyId:c.user.propertyId,audience:"STAFF",entityType:"Order",entityId:order.id,
+     eventType:"KITCHEN_ORDER_RECEIVED",recordVersion:0,targetDepartment:"KITCHEN",
+    });
     if(table)await tx.diningTable.update({where:{id:table.id},data:{status:"OCCUPIED"}});
    return order;
   },{isolationLevel:"Serializable"});return NextResponse.json(result,{status:201});

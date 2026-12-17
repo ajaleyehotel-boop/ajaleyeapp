@@ -6,6 +6,7 @@ import { verifyStaffPinAttempt } from "@/lib/staff-pin-attempt";
 import { fourDigitPin } from "@/lib/staff-pin";
 import { isMoneyReceived } from "@/lib/accounting";
 import { applyCorrection, correctionOrderInclude, prepareCorrection, type OrderCorrection } from "@/lib/order-corrections";
+import { emitOperationalEvents, operationalAudience } from "@/lib/operational-events";
 
 const headers = { "Cache-Control": "private, no-store" };
 const schema = z.object({
@@ -18,11 +19,17 @@ export async function GET(request: Request) {
   try {
     const account = new URL(request.url).searchParams.get("portal") === "owner"
       ? await requireOwnerFinancialAccess() : await requireCashHandoverManager();
-    const events = await prisma.auditLog.findMany({
-      where: { propertyId: account.propertyId, entityType: "Order", action: { in: ["REQUEST_ORDER_EDIT", "EDIT_ORDER", "REVIEW_ORDER_EDIT"] } },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100,
-      select: { id: true, action: true, status: true, createdAt: true, after: true, user: { select: { name: true } } },
-    });
+    const scope = { propertyId: account.propertyId, entityType: "Order" };
+    const fields = { id: true, action: true, status: true, createdAt: true, after: true, user: { select: { name: true } } } as const;
+    const [waiting, recent] = await Promise.all([
+      prisma.auditLog.findMany({ where: { ...scope, action: "REQUEST_ORDER_EDIT", status: "Pending" },
+        orderBy: { createdAt: "desc" }, select: fields }),
+      prisma.auditLog.findMany({
+        where: { ...scope, action: { in: ["REQUEST_ORDER_EDIT", "EDIT_ORDER", "REVIEW_ORDER_EDIT"] } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100, select: fields,
+      }),
+    ]);
+    const events = [...new Map([...waiting, ...recent].map(event => [event.id, event])).values()];
     const decisions = new Map(events.filter(event => event.action === "REVIEW_ORDER_EDIT").map(event => {
       const details = event.after as { requestId?: string; outcome?: string; note?: string; refundReference?: string } | null;
       return [details?.requestId, { ...details, manager: event.user?.name, at: event.createdAt }];
@@ -31,10 +38,11 @@ export async function GET(request: Request) {
       const details = event.after as { correction: OrderCorrection; reason: string };
       return { id: event.id, at: event.createdAt, by: event.user?.name ?? "Staff",
         correction: details.correction, reason: details.reason,
-        outcome: event.action === "EDIT_ORDER" ? "Applied" : decisions.get(event.id)?.outcome ?? "Pending",
+        outcome: event.action === "EDIT_ORDER" ? "Applied" : decisions.get(event.id)?.outcome ?? event.status,
         decision: decisions.get(event.id) };
     });
-    return Response.json({ rows: candidates }, { headers });
+    return Response.json({ rows: candidates.sort((a, b) => Number(b.outcome === "Pending") - Number(a.outcome === "Pending")
+      || b.at.getTime() - a.at.getTime()) }, { headers });
   } catch (failure) {
     return Response.json({ error: "Could not load order corrections." }, { status: authorizationStatus(failure) ?? 500, headers });
   }
@@ -94,6 +102,9 @@ export async function POST(request: Request) {
         after: { requestId: event.id, outcome: result, note: input.note, proposed: pending.correction.after,
           ...(refundReference ? { refundReference, receipt: input.receipt, amountMinor: input.amountMinor } : {}) },
       } });
+      await tx.auditLog.update({ where: { id: event.id }, data: { status: result } });
+      await emitOperationalEvents(tx, operationalAudience(propertyId, "Order", order.id, "ORDER_CORRECTION_REVIEWED", 0,
+        { staffBroadcast: true }));
       return result;
     }, { isolationLevel: "Serializable" });
     return Response.json({ outcome }, { headers });

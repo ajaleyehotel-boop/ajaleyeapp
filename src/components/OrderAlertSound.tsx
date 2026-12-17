@@ -10,9 +10,9 @@ const repeatMs=5000;
 const alertGain=.28;
 const priorityGain=.75;
 
-type AlertProps = { pending: number; label: string; announcement?: string; ready?: number; priorityReady?: boolean };
+type AlertProps = { pending: number; label: string; announcement?: string; ready?: number; priorityReady?: boolean; priorityPending?: boolean; pendingKey?: string };
 
-export function OrderAlertSound({pending,label,announcement,ready=0,priorityReady=false}:AlertProps){
+export function OrderAlertSound({pending,label,announcement,ready=0,priorityReady=false,priorityPending=false,pendingKey}:AlertProps){
  const audio=useRef<AudioContext|null>(null);
  const[enabled,setEnabled]=useState(false);
  const[unlocked,setUnlocked]=useState(false);
@@ -39,7 +39,8 @@ export function OrderAlertSound({pending,label,announcement,ready=0,priorityRead
 
  const hasPending=pending>0;
  const hasReady=ready>0;
- const shouldPlay = enabled || (priorityReady && hasReady && unlocked);
+ const priorityAlert = (priorityReady && hasReady) || (priorityPending && hasPending);
+ const shouldPlay = enabled || (priorityAlert && unlocked);
  useEffect(()=>{
   if(!shouldPlay||(!hasPending&&!hasReady))return;
   const speech = typeof window.SpeechSynthesisUtterance === "function" ? window.speechSynthesis : undefined;
@@ -48,7 +49,7 @@ export function OrderAlertSound({pending,label,announcement,ready=0,priorityRead
    hasReady ? "Food is ready" : undefined,
   ].filter(Boolean).join(". ");
   const notify=()=>{
-   if(audio.current)play(audio.current, priorityReady && hasReady ? priorityGain : alertGain);
+   if(audio.current)play(audio.current, priorityAlert ? priorityGain : alertGain);
    if(speech && message && !speech.speaking && !speech.pending){
     const utterance = new SpeechSynthesisUtterance(message);
     utterance.lang = "en-NG";
@@ -62,7 +63,7 @@ export function OrderAlertSound({pending,label,announcement,ready=0,priorityRead
    window.clearInterval(interval);
    if(message) speech?.cancel();
   };
- },[shouldPlay,hasPending,hasReady,announcement,priorityReady]);
+ },[shouldPlay,hasPending,hasReady,announcement,priorityAlert,pendingKey]);
 
  async function unlock(){
   try{
@@ -77,7 +78,7 @@ export function OrderAlertSound({pending,label,announcement,ready=0,priorityRead
  }
 
  useEffect(()=>{
-  if(!priorityReady||unlocked)return;
+  if((!priorityReady&&!priorityPending)||unlocked)return;
   const activate=()=>{void unlock()};
   window.addEventListener("pointerup",activate);
   window.addEventListener("keydown",activate);
@@ -85,7 +86,7 @@ export function OrderAlertSound({pending,label,announcement,ready=0,priorityRead
    window.removeEventListener("pointerup",activate);
    window.removeEventListener("keydown",activate);
   };
- },[priorityReady,unlocked]);
+ },[priorityReady,priorityPending,unlocked]);
 
  async function toggle(){
   if(enabled){setEnabled(false);return}
@@ -104,9 +105,11 @@ export function OrderAlertSound({pending,label,announcement,ready=0,priorityRead
 
  return <div className="order-alert-control">
   <span role="status">{pending} {label}{ready>0 && ` · ${ready} ready for service`}</span>
-  <button type="button" onClick={()=>void toggle()} aria-pressed={enabled}>
-   {enabled?<Volume2 size={16}/>:<VolumeX size={16}/>} {enabled?"Mute order alerts":"Enable order alert sound"}
-  </button>
+  {priorityPending ? unlocked ? <span><Volume2 size={16}/> Alert sound on</span>
+    : <button type="button" onClick={()=>void unlock()}><VolumeX size={16}/> Enable order alert sound</button>
+    : <button type="button" onClick={()=>void toggle()} aria-pressed={enabled}>
+      {enabled?<Volume2 size={16}/>:<VolumeX size={16}/>} {enabled?"Mute order alerts":"Enable order alert sound"}
+    </button>}
   {error&&<small role="alert">{error}</small>}
  </div>;
 }

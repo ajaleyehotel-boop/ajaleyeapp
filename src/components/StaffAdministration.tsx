@@ -1,4 +1,5 @@
 "use client";
+import { barServiceLabel, isBarService } from "@/lib/service-location-label";
 import { PersonNameInput } from "@/components/PersonNameInput";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -61,6 +62,9 @@ export function StaffAdministration() {
   {optionsStatus === "ready" && !data.outlets.length && <p role="status">No outlets are configured for this property.</p>}
   {optionsStatus === "ready" && data.outlets.length > 0 && assignments.map((assignment, index) => {
     const outlets = data.outlets.filter(outlet => !assignment.duty || dutyMatchesOutlet(assignment.duty, outlet.type));
+    const bar = outlets.filter(outlet => isBarService(outlet.type));
+    const outletGroups = outlets.filter(outlet => !isBarService(outlet.type)).map(outlet => ({ name: outlet.name, ids: [outlet.id] }));
+    if (bar.length) outletGroups.push({ name: barServiceLabel, ids: bar.map(outlet => outlet.id) });
     return <div className="st8-form-grid" key={assignment.key}>
       <label>Duty {index + 1}<select required value={assignment.duty} disabled={busy}
         onChange={event => {
@@ -68,16 +72,17 @@ export function StaffAdministration() {
           updateAssignment(assignment.key, { duty, outletIds: duty ? outlets.filter(outlet => assignment.outletIds.includes(outlet.id) && dutyMatchesOutlet(duty, outlet.type)).map(outlet => outlet.id) : [] });
         }}>
         <option value="">Select duty</option>
-        {data.duties.filter(duty => data.outlets.some(outlet => dutyMatchesOutlet(duty.id, outlet.type))
+        {data.duties.filter(duty => duty.id !== "LOUNGE_POS" && data.outlets.some(outlet => dutyMatchesOutlet(duty.id, outlet.type))
           && (assignments.length === 1 || duty.id !== "KITCHEN")).map(duty => <option key={duty.id} value={duty.id}>{duty.label}</option>)}
       </select></label>
       <details open className="staff-outlet-picker">
-        <summary>Outlets for duty {index + 1} ({assignment.outletIds.length} selected)</summary>
-        {outlets.map(outlet => {
-          const checked = assignment.outletIds.includes(outlet.id);
-          return <label key={outlet.id}>
-            <input type="checkbox" checked={checked} disabled={busy || (!checked && assignmentCount >= 24)}
-              onChange={() => updateAssignment(assignment.key, { outletIds: checked ? assignment.outletIds.filter(id => id !== outlet.id) : [...assignment.outletIds, outlet.id] })}/>
+        <summary>Outlets for duty {index + 1} ({outletGroups.filter(outlet => outlet.ids.every(id => assignment.outletIds.includes(id))).length} selected)</summary>
+        {outletGroups.map(outlet => {
+          const checked = outlet.ids.every(id => assignment.outletIds.includes(id));
+          const missing = outlet.ids.filter(id => !assignment.outletIds.includes(id));
+          return <label key={outlet.ids[0]}>
+            <input type="checkbox" checked={checked} disabled={busy || (!checked && assignmentCount + missing.length > 24)}
+              onChange={() => updateAssignment(assignment.key, { outletIds: checked ? assignment.outletIds.filter(id => !outlet.ids.includes(id)) : [...assignment.outletIds, ...missing] })}/>
             {outlet.name}
           </label>;
         })}

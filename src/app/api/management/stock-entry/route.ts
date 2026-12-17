@@ -1,3 +1,4 @@
+import { barServiceOutletOptions, isBarService } from "@/lib/service-location-label";
 import {randomUUID} from "node:crypto";
 import {Prisma} from "@prisma/client";
 import {z} from "zod";
@@ -39,7 +40,7 @@ const outletSelect={id:true,name:true,type:true,code:true} as const;
 export async function GET(){
   try{
     const {propertyId}=await requireManagerOperationalAccess();
-    const outlets=sharedInventoryStores(await prisma.outlet.findMany({where:{propertyId},select:outletSelect,orderBy:{id:"asc"}}));
+    const outlets=barServiceOutletOptions(await prisma.outlet.findMany({where:{propertyId},select:outletSelect,orderBy:{id:"asc"}}));
     const storeIds=outlets.map(outlet=>outlet.id);
     const [products,stock,movements,discrepancies,defects]=await Promise.all([
       prisma.product.findMany({
@@ -103,7 +104,7 @@ export async function POST(request:Request){
       });
       if(!outlet||!product)return null;
       const ingredient=product.sku.startsWith(ingredientSkuPrefix);
-      const sharedBar=outlet.type==="BAR";
+      const sharedBar=isBarService(outlet.type);
       if((ingredient&&outlet.type!=="RESTAURANT")||(product.sku.startsWith("LODGING-")&&outlet.type!=="HOTEL"))return null;
       if((sharedBar&&product.productionClass!=="DRINK")||(!ingredient&&!Number.isInteger(quantity)))return null;
       const key=`${defect?"stock-entry-defect":"stock-entry"}:${account.propertyId}:${requestId}`;

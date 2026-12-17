@@ -1,3 +1,4 @@
+import { serviceLocationLabel } from "@/lib/service-location-label";
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
@@ -102,7 +103,7 @@ export async function getManagerProfile(userId: string): Promise<ManagerProfileD
         active: user.active,
         lastLogin: user.lastLoginAt?.toISOString() ?? null,
         permissions: user.permissions,
-        outlets: user.outlets.map(({ outlet }) => outlet.name),
+        outlets: [...new Set(user.outlets.map(({ outlet }) => serviceLocationLabel(outlet.name)))],
       },
       activity: activity.map((item) => ({
         id: item.id,

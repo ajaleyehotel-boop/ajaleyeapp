@@ -180,13 +180,13 @@ export function StaffDailyActivity() {
       setHistory(event.target.value === "history"); setDebtPage(0);
     }}><option value="unpaid">Unpaid balances</option><option value="history">History for selected period</option></select></label>}>
       <div className="r7-table-wrap" tabIndex={0} aria-label="Scrollable debtors table"><table className="staff-report-table staff-debt-table">
-        <thead><tr>{["Customer", "Phone", "Order / Room", "Recorded date", "Order total", "Amount paid", "Outstanding", "Promised date", "Status"].map(text => <th scope="col" key={text}>{text}</th>)}</tr></thead>
+        <thead><tr>{["Customer", "Phone", "Order / Room", "Recorded date", "Order total", "Amount paid", "Outstanding", "Status"].map(text => <th scope="col" key={text}>{text}</th>)}</tr></thead>
         <tbody>{debts.slice(debtorPage * pageSize, (debtorPage + 1) * pageSize).map(debt => <tr key={debt.id}>
           <th scope="row">{debt.customer}</th><td>{debt.phone}</td><td>{debt.reference}{debt.room && <small>{debt.room}</small>}</td>
           <td>{day(debt.recordedAt)}</td><td>{amount(debt.total)}</td><td>{amount(debt.paid)}</td><td>{amount(debt.balance)}</td>
-          <td>{day(debt.promisedDate)}</td><td>{debt.balance === 0 ? "Paid" : debt.paid > 0 ? "Part paid" : "Unpaid"}</td>
+          <td>{debt.balance === 0 ? "Paid" : debt.paid > 0 ? "Part paid" : "Unpaid"}</td>
         </tr>)}
-        {!debts.length && <tr><td colSpan={9}>{history ? "No debts recorded for this period." : "No unpaid balances recorded by you."}</td></tr>}</tbody>
+        {!debts.length && <tr><td colSpan={8}>{history ? "No debts recorded for this period." : "No unpaid balances recorded by you."}</td></tr>}</tbody>
       </table></div>
       <Pager page={debtorPage} count={debts.length} change={setDebtPage}/>
     </Panel>}

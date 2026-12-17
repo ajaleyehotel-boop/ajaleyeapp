@@ -6,8 +6,8 @@ export const DUTIES = [
   { id: "ORDER_TAKING", label: "Order Taking", permission: "order.create", terminal: "Personal device", description: "Take customer orders across your assigned service areas." },
   { id: "KITCHEN", label: "Kitchen", permission: "kitchen.record_production", terminal: "Kitchen station", description: "Record food preparation and kitchen production." },
   { id: "RECEPTION_POS", label: "Reception POS", permission: "payment.reception", terminal: "RCP-01", description: "Handle authorised reception payments and guest charges." },
-  { id: "INDOOR_BAR_POS", label: "Indoor Bar POS", permission: "payment.indoor_bar", terminal: "IBR-01", description: "Process indoor bar payments at its registered terminal." },
-  { id: "LOUNGE_POS", label: "Lounge POS", permission: "payment.lounge", terminal: "LNG-01", description: "Process lounge payments at its registered terminal." },
+  { id: "INDOOR_BAR_POS", label: "Bar Services POS · IBR-01", permission: "payment.indoor_bar", terminal: "IBR-01", description: "Process Bar Services payments at its registered terminal." },
+  { id: "LOUNGE_POS", label: "Bar Services POS · LNG-01", permission: "payment.lounge", terminal: "LNG-01", description: "Process Bar Services payments at its registered terminal." },
 ] as const;
 
 export async function getStaffShiftSetup() {

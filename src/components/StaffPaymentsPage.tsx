@@ -8,7 +8,6 @@ import { Badge, Empty, Panel, money } from "@/components/StaffRedesignUI";
 import { LockCard, SearchBox, Modal, stamp, useStaffService, type Proof } from "@/components/StaffRemainingShared";
 import { StaffServiceVerification } from "@/components/StaffServiceVerification";
 import { staffPaymentLabels, staffPaymentMethods, type StaffPaymentMethod } from "@/lib/staff-payment-method";
-import { orderDateKey } from "@/lib/staff-order-view";
 
 type Receipt = {
   reference: string; order: string; originalStaff: string; cashier: string; terminal: string;
@@ -40,7 +39,6 @@ export function StaffPaymentsPage({ data, orderId, inline = false }: { data: Rem
     customerName: fields.get("customerName") ?? undefined,
     phone: fields.get("phone") ?? undefined,
     customerEmail: fields.get("customerEmail") || undefined,
-    promisedDate: fields.get("promisedDate") ?? undefined,
   });
   const collected = data.orders.flatMap(item => item.payments)
     .filter(payment => payment.method === "CASH" ? ["RECORDED", "VERIFIED", "SETTLED"].includes(payment.status)
@@ -95,7 +93,7 @@ export function StaffPaymentsPage({ data, orderId, inline = false }: { data: Rem
       </Panel>}
       <Panel title={order ? `Close Out — ${order.reference}` : "Close Out Order"}>{order ? <>
         <p className="st8-muted">Attended by {order.staff} ({order.staffId})</p>
-        <div className="st8-bill-lines">{order.items.map(item => <div key={item.id}><span>{item.qty} × {item.name}</span><b>{money(item.total)}</b></div>)}</div>
+        {!inline && <div className="st8-bill-lines">{order.items.map(item => <div key={item.id}><span>{item.qty} × {item.name}</span><b>{money(item.total)}</b></div>)}</div>}
         <div className="st8-summary-row">Order total <b>{money(order.total)}</b></div>
         <div className="st8-summary-row">Previous payments <b>{money(order.paid)}</b></div>
         <div className="st8-summary-row st8-gold-text">Outstanding balance <b>{money(order.balance)}</b></div>
@@ -152,6 +150,5 @@ function DebtorFields() {
     <label>Customer name<PersonNameInput name="customerName" required maxLength={120}/></label>
     <label>Phone number<input name="phone" type="tel" required maxLength={30}/></label>
     <label>Email (optional)<input name="customerEmail" type="email" maxLength={180}/></label>
-    <label>Promised payment date<input name="promisedDate" type="date" min={orderDateKey(new Date().toISOString())} required/></label>
   </div>;
 }

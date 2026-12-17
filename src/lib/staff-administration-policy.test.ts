@@ -11,7 +11,8 @@ describe("staff administration duty controls", () => {
   it("does not assign a payment duty to the wrong outlet type", () => {
     expect(dutyMatchesOutlet("RECEPTION_POS", "HOTEL")).toBe(true);
     expect(dutyMatchesOutlet("RECEPTION_POS", "BAR")).toBe(false);
-    expect(dutyMatchesOutlet("INDOOR_BAR_POS", "LOUNGE")).toBe(false);
+    expect(dutyMatchesOutlet("INDOOR_BAR_POS", "LOUNGE")).toBe(true);
+    expect(dutyMatchesOutlet("INDOOR_BAR_POS", "HOTEL")).toBe(false);
   });
 
   it("provides operational permissions without owner or manager authority", () => {

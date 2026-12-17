@@ -1037,7 +1037,7 @@ model OrderDebt {
   customerName String
   phone        String
   email        String?
-  promisedDate DateTime @db.Date
+  promisedDate DateTime? @db.Date
   recordedAt   DateTime @default(now())
 
   @@index([recordedAt])

@@ -1,3 +1,4 @@
+import { serviceLocationLabel } from "@/lib/service-location-label";
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { dashboardBounds, type DashboardRange } from "@/lib/dashboard";
@@ -34,7 +35,7 @@ export async function getMoneyData(range: DashboardRange = "today", receiptGroup
     const roomCharges = current.filter((payment) => payment.method === "ROOM_CHARGE" && payment.status !== "SETTLED");
     const cashReceipts = current.filter(payment => payment.method === "CASH" && isMoneyReceived(payment.method, payment.status));
     const mapReceipt = (payment: typeof current[number]): MoneyReceipt => ({
-      id: payment.id, time: payment.createdAt.toISOString(), outlet: payment.order.serviceType === "CAR_WASH" ? "Car Wash" : payment.outlet.name, method: payment.method,
+      id: payment.id, time: payment.createdAt.toISOString(), outlet: payment.order.serviceType === "CAR_WASH" ? "Car Wash" : serviceLocationLabel(payment.outlet.name), method: payment.method,
       reference: payment.reference, amountMinor: Number(payment.amountMinor), status: payment.status,
       staff: payment.staff.name, customer: payment.order.guest?.name ?? "Walk-in",
     });

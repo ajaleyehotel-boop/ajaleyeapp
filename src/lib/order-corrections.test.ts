@@ -17,15 +17,15 @@ const tx = db as unknown as Parameters<typeof prepareCorrection>[0];
 
 it("prices an early correction from the original price and preserves before and after snapshots", async () => {
   const proposal = await prepareCorrection(tx, order, "hotel", change);
-  expect(proposal).toMatchObject({ reviewRequired:false, before:{quantity:2,totalMinor:"100000"}, after:{quantity:1,totalMinor:"50000"} });
+  expect(proposal).toMatchObject({ protectedRecord:false, before:{quantity:2,totalMinor:"100000"}, after:{quantity:1,totalMinor:"50000"} });
   await applyCorrection(tx, order, proposal);
   expect(db.orderItem.create).toHaveBeenCalledWith({ data:expect.objectContaining({ quantity:1,unitPriceMinor:50000n }) });
   expect(db.order.update).toHaveBeenCalledWith({ where:{id:"order"}, data:expect.objectContaining({totalMinor:{increment:-50000n}}) });
 });
-it("requires different levels of review and refuses stale edits", async () => {
+it("protects orders with production history from rewriting and refuses stale edits", async () => {
   expect(await prepareCorrection(tx, {...order,productionTickets:[{status:"ACCEPTED"}]}, "hotel", change))
-    .toMatchObject({reviewRequired:true,protectedRecord:false});
+    .toMatchObject({protectedRecord:false});
   expect(await prepareCorrection(tx, {...order,productionTickets:[{status:"COLLECTED"}]}, "hotel", change))
-    .toMatchObject({reviewRequired:true,protectedRecord:true});
+    .toMatchObject({protectedRecord:true});
   await expect(prepareCorrection(tx, order, "hotel", {...change,updatedAt:new Date(0).toISOString()})).rejects.toThrow("order changed");
 });

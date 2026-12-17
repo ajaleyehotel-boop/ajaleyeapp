@@ -2,7 +2,7 @@ import type { RedesignOrder } from "@/lib/staff-redesign";
 type Summary=Pick<RedesignOrder,"status"|"stage"|"served"|"cancelRequested"|"paymentStatus">&Partial<Pick<RedesignOrder,"awaitingForward"|"history">>&{
  items?: Pick<RedesignOrder["items"][number], "destination"|"productionStage">[];
 };
-export const orderFilters=["All Orders","Uncompleted","Pending","Open","Preparing","Ready","Collected","Not served","Served","Completed","Cancellation Requested","Cancelled","Unpaid","Part Paid","Paid"] as const;
+export const orderFilters=["All Orders","Uncompleted","Pending","Open","Preparing","Ready","Collected","Not served","Served","Completed","Cancellation Requested","Unpaid","Part Paid","Paid"] as const;
 export type OrderFilter=typeof orderFilters[number];
 export function drinkServiceStatus(order: Pick<Summary,"served"|"history">, item: Pick<RedesignOrder["items"][number], "productionStage">) {
  return order.served || item.productionStage === "COLLECTED" || order.history?.some(event=>event.action==="DRINK_READY")
@@ -43,7 +43,7 @@ export const canRecordService=(order:Pick<Summary,"stage"|"status"|"served">&Par
 };
 export function matchesOrderFilter(order:Summary,filter:OrderFilter){
  const status=orderViewStatus(order);
- if(status==="Cancelled"||filter==="Cancelled")return status===filter;
+ if(status==="Cancelled")return false;
  if(filter==="All Orders")return true;
  if(filter==="Uncompleted")return status!=="Completed";
  if(filter==="Unpaid"||filter==="Part Paid"||filter==="Paid")return order.paymentStatus===filter;

@@ -1,3 +1,4 @@
+import { serviceLocationLabel } from "@/lib/service-location-label";
 import {createHash} from "node:crypto";
 import {NextResponse} from "next/server";
 import {z} from "zod";
@@ -10,11 +11,12 @@ const base=z.object({action:z.enum(["CREATE","PRIORITY","DUE","REASSIGN","CANCEL
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const noStore={"Cache-Control":"private, no-store"};
 
-export async function GET(){try{
+export async function GET(request?: Request){try{
  const account=await requireManagerOperationalAccess("manager");
+ const orderId=request?new URL(request.url).searchParams.get("orderId"):null;
  const [tasks,staff,orders,production,laundry,reservations,halls,rooms]=await Promise.all([
   prisma.operationalTask.findMany({
-   where:{propertyId:account.propertyId},orderBy:[{status:"asc"},{dueAt:"asc"},{createdAt:"desc"}],take:100,
+   where:{propertyId:account.propertyId,...(orderId?{orderId}:{})},orderBy:[{status:"asc"},{dueAt:"asc"},{createdAt:"desc"}],take:100,
    include:{assignedTo:{select:{id:true,name:true,staffId:true}},createdBy:{select:{id:true,name:true}},events:{orderBy:{createdAt:"asc"},take:30,include:{actor:{select:{name:true}}}}},
   }),
   prisma.user.findMany({where:{propertyId:account.propertyId,active:true,role:{in:["STAFF","MANAGER"]},NOT:{permissions:{hasSome:["pos.login","kitchen.station"]}},permissions:{hasSome:["*","task.execute"]},outlets:{some:{}}},select:{id:true,name:true,staffId:true,permissions:true,outlets:{select:{outlet:{select:{id:true,name:true,type:true}}},orderBy:{outlet:{name:"asc"}}}},orderBy:{name:"asc"}}),
@@ -25,7 +27,7 @@ export async function GET(){try{
   prisma.hallBooking.findMany({where:{propertyId:account.propertyId,status:{in:["TENTATIVE","CONFIRMED"]}},take:30,orderBy:{startsAt:"asc"},select:{id:true,reference:true}}),
   prisma.room.findMany({where:{outlet:{propertyId:account.propertyId,type:"HOTEL"}},take:30,orderBy:{number:"asc"},select:{id:true,number:true,outletId:true}}),
  ]);
- const sources=[...orders.map(o=>({kind:"ORDER",id:o.id,reference:o.reference,serviceArea:o.outletId,label:o.serviceLocation??o.reference})),...production.map(p=>({kind:p.department,id:p.id,orderId:p.order?.id,reference:p.reference,serviceArea:p.order?.outletId??null,label:`${p.department.replaceAll("_"," ")} · ${p.order?.reference??p.reference}`})),...rooms.map(x=>({kind:"ROOM",id:x.id,reference:`Room ${x.number}`,serviceArea:x.outletId,label:`Room ${x.number}`})),...laundry.map(x=>({kind:"LAUNDRY",id:x.id,reference:x.reference,serviceArea:null,label:x.reference})),...reservations.map(x=>({kind:"GUEST",id:x.id,reference:x.reference,serviceArea:null,label:x.reference})),...halls.map(x=>({kind:"HALL",id:x.id,reference:x.reference,serviceArea:null,label:x.reference}))];
+ const sources=[...orders.map(o=>({kind:"ORDER",id:o.id,reference:o.reference,serviceArea:o.outletId,label:o.serviceLocation??o.reference})),...production.map(p=>({kind:p.department,id:p.id,orderId:p.order?.id,reference:p.reference,serviceArea:p.order?.outletId??null,label:`${serviceLocationLabel(p.department)} · ${p.order?.reference??p.reference}`})),...rooms.map(x=>({kind:"ROOM",id:x.id,reference:`Room ${x.number}`,serviceArea:x.outletId,label:`Room ${x.number}`})),...laundry.map(x=>({kind:"LAUNDRY",id:x.id,reference:x.reference,serviceArea:null,label:x.reference})),...reservations.map(x=>({kind:"GUEST",id:x.id,reference:x.reference,serviceArea:null,label:x.reference})),...halls.map(x=>({kind:"HALL",id:x.id,reference:x.reference,serviceArea:null,label:x.reference}))];
  return NextResponse.json({permissions:Object.fromEntries(Object.entries({assign:"task.assign",priority:"task.priority",due:"task.due",reassign:"task.reassign",review:"task.review",explanation:"task.request_explanation",serviceHandover:"service.assign"}).map(([k,p])=>[k,account.role==="MANAGER"&&(account.permissions.includes("*")||account.permissions.includes(p))])),tasks:tasks.map(safeTaskProjection),staff:staff.map(s=>({id:s.id,name:s.name,staffId:s.staffId,outlets:s.outlets.map(assignment=>assignment.outlet)})),sources},{headers:noStore});
  }catch(error){return NextResponse.json({error:"Task workspace is unavailable."},{status:authorizationStatus(error)??500,headers:noStore})}}
 

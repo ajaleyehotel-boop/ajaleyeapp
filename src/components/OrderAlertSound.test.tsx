@@ -72,6 +72,18 @@ it("plays the loud food-ready alert after app mute and stops when the ready coun
     view.rerender(<OrderAlertSound pending={0} label="" ready={0} priorityReady/>);
     act(() => { vi.advanceTimersByTime(10000); });
     expect(speak).toHaveBeenCalledTimes(2);
+
+    view.rerender(<OrderAlertSound pending={1} pendingKey="ticket-a" label="awaiting acceptance" announcement="Incoming order" priorityPending/>);
+    expect(speak.mock.lastCall?.[0].text).toBe("Incoming order");
+    expect(screen.getByText("Alert sound on")).toBeTruthy();
+    expect(speak).toHaveBeenCalledTimes(3);
+    view.rerender(<OrderAlertSound pending={1} pendingKey="ticket-b" label="awaiting acceptance" announcement="Incoming order" priorityPending/>);
+    expect(speak).toHaveBeenCalledTimes(4);
+    act(() => { vi.advanceTimersByTime(5000); });
+    expect(speak).toHaveBeenCalledTimes(5);
+    view.rerender(<OrderAlertSound pending={0} pendingKey="" label="awaiting acceptance" announcement="Incoming order" priorityPending/>);
+    act(() => { vi.advanceTimersByTime(10000); });
+    expect(speak).toHaveBeenCalledTimes(5);
   } finally {
     view.unmount();
     vi.unstubAllGlobals();

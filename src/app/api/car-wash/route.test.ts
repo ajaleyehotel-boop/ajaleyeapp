@@ -181,7 +181,7 @@ it("records an approved transfer without a reference and completes directly from
 
 it("puts an unpaid collected wash in the shared debtor ledger", async () => {
   mocks.job.mockResolvedValue({ orderId: order.id, stage: "COLLECTED", order });
-  const result = await staffRequest({ action: "SAVE_DEBT", jobId: order.id, name: "Customer", phone: "08000000000", promisedDate: "2099-01-01" });
+  const result = await staffRequest({ action: "SAVE_DEBT", jobId: order.id, name: "Customer", phone: "08000000000" });
   expect(result.status).toBe(200);
   expect(mocks.debt).toHaveBeenCalledWith(expect.objectContaining({where: { orderId: order.id }}));
   expect(mocks.payment).not.toHaveBeenCalled();

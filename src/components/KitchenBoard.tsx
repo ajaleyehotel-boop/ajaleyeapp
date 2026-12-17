@@ -70,6 +70,7 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
     setCollectionNote("");
   }
   const differences = tickets.filter(ticket => ticket.stage === "COLLECTED" && ticket.differenceTotal !== 0).length;
+  const awaitingAcceptance = tickets.filter(ticket => ticket.stage === "NEW" && !ticket.cancellationPending && !acceptedHere.includes(ticket.orderId));
 
   function requestAction(label: string, body: Record<string, unknown>) {
     if (busy) return;
@@ -94,10 +95,14 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
         body: JSON.stringify({ ...action.body, eventId: action.eventId, verificationToken: proof?.token, deviceId: proof?.deviceId ?? getKitchenDeviceId() }),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "The Kitchen action could not be saved.");
-      if(action.body.action==="ACCEPT")setAcceptedHere(previous=>[...previous,String(action.body.orderId)]);
+      if (!response.ok) {
+        if (action.body.action === "CANCEL" && !proof && result.verificationRequired) setPending(action);
+        throw new Error(result.error ?? "The Kitchen action could not be saved.");
+      }
+      if(action.body.action==="ACCEPT"||result.cancelled)setAcceptedHere(previous=>[...previous,String(action.body.orderId)]);
       setPending(null);
-      setMessage(action.body.action === "ROOM_DEBT" ? "Outstanding balance recorded under Debtors." : `${action.label} saved.`);
+      setMessage(action.body.action === "CANCEL" ? (result.cancelled ? "Order cancelled at the customer’s request." : "Cancellation sent for manager review.")
+        : action.body.action === "ROOM_DEBT" ? "Outstanding balance recorded under Debtors." : `${action.label} saved.`);
       startRefresh(() => router.refresh());
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : "The Kitchen action could not be saved.");
@@ -146,9 +151,11 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
     {kitchenOnly && <section className="kitchen-only-panel"><header><div><h3>Kitchen-only production</h3><p>This is not linked to a server order and automatically requires management review.</p></div><button onClick={() => setKitchenOnly(false)}>Close</button></header><form onSubmit={event => { event.preventDefault(); const form = new FormData(event.currentTarget); requestAction("Kitchen-only production", { action: "KITCHEN_ONLY", productId: String(form.get("productId")), prepared: Number(form.get("quantity")), text: String(form.get("reason")) }); }}><label>Food item<select name="productId" required><option value="">Select item</option>{products.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}</select></label><label>Quantity<input type="number" name="quantity" min={1} max={9999} required/></label><label>Reason<textarea name="reason" maxLength={500} required/></label><button className="r7-gold" disabled={busy || !products.length}>Record for management review</button></form></section>}
 
     <OrderAlertSound
-      pending={tickets.filter(ticket=>ticket.stage==="NEW"&&!acceptedHere.includes(ticket.orderId)).length}
+      pending={awaitingAcceptance.length}
+      pendingKey={awaitingAcceptance.map(ticket => ticket.id).sort().join(",")}
       label="awaiting Kitchen acceptance"
       announcement="Incoming order"
+      priorityPending
     />
     <nav className="kitchen-filters" aria-label="Kitchen ticket status">{(["ALL", ...stages] as Filter[]).map(stage => <button key={stage} type="button" className={filter === stage ? "active" : ""} aria-pressed={filter === stage} onClick={() => { setFilter(stage); setTicketPage(0); setSelectedId(""); setCollectionNote(""); }}>{stage === "ALL" ? "All tickets" : labels[stage]} <b>{stage === "ALL" ? tickets.length : tickets.filter(ticket => ticket.stage === stage).length}</b></button>)}</nav>
     {differences > 0 && <p className="kitchen-differences">{differences} issued {differences === 1 ? "ticket has" : "tickets have"} a quantity difference.</p>}
@@ -189,10 +196,9 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
                 const fields = new FormData(event.currentTarget);
                 requestAction("Verify room-service debt", {
                   action: "ROOM_DEBT", orderId: selected.orderId,
-                  promisedDate: fields.get("promisedDate"), phone: fields.get("phone"),
+                  phone: fields.get("phone"),
                 });
               }}>
-                <label>Promised payment date <input name="promisedDate" type="date" required/></label>
                 <label>Guest phone (if missing or incorrect) <input name="phone" type="tel" maxLength={30}/></label>
                 <button className="r7-gold" disabled={busy}>Record debt</button>
               </form>
@@ -202,10 +208,21 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
         <ol className="kitchen-progress" aria-label="Production progress">{stages.map((stage, index) => { const current = stages.indexOf(selected.stage as Stage), done = index < current, active = index === current; return <li key={stage} className={done ? "done" : active ? "active" : ""}><i>{done ? "✓" : index + 1}</i><span>{ticketStageLabel(selected, stage)}</span></li>; })}</ol>
         <div className="kitchen-order-context"><div><small>Original ordering server</small><strong>{selected.originalServer.name}</strong><span>{selected.originalServer.staffId ?? "Staff ID unavailable"}</span></div>{selected.currentServer && (selected.currentServer.staffId!==selected.originalServer.staffId||selected.currentServer.name!==selected.originalServer.name) && <div><small>Current assigned server</small><strong>{selected.currentServer.name}</strong><span>{selected.currentServer.staffId ?? "Staff ID unavailable"}</span></div>}<div><small>Service location</small><strong>{selected.location}</strong><span>{selected.outlet}</span></div></div>
         {selected.notes && <p className="kitchen-server-note"><Server size={16}/><b>Server note:</b> {selected.notes}</p>}
-        {stageAction}
+        {selected.cancellationPending ? <p role="status">Cancellation awaiting manager review.</p> : stageAction}
+        {!selected.cancellationPending && <details className="kitchen-quantity-adjustment" key={selected.orderId}>
+          <summary>Customer requested cancellation</summary>
+          <form onSubmit={event => {
+            event.preventDefault();
+            const text = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
+            requestAction("Confirm customer cancellation", { action: "CANCEL", orderId: selected.orderId, text });
+          }}>
+            <label>Cancellation reason <input name="reason" required maxLength={500}/></label>
+            <button className="r7-gold" type="submit" disabled={busy}>Record cancellation</button>
+          </form>
+        </details>}
 
         <section className="kitchen-items"><header><h3>Kitchen evidence</h3><span>{selected.items.length} item{selected.items.length === 1 ? "" : "s"}</span></header>{selected.items.map(item => <article className="kitchen-evidence-item" key={`${item.id}-${item.prepared}-${item.issued}`}><div className="kitchen-item-title"><div><ChefHat/><span><strong>{item.ordered} × {item.name}</strong><small>Server recorded {item.ordered} · Kitchen prepared {item.prepared} · Kitchen issued {item.issueRecorded ? item.issued : "not recorded"}</small></span></div><Badge tone={item.issueRecorded ? item.difference === 0 ? "green" : "red" : item.prepared >= item.ordered ? "blue" : "orange"}>{item.issueRecorded ? item.difference === 0 ? "Matched" : `Difference ${item.difference > 0 ? "+" : ""}${item.difference}` : "Awaiting issue"}</Badge></div>
-          {selected.stage === "PREPARING" && <details className="kitchen-quantity-adjustment"><summary>Record a quantity adjustment</summary><form onSubmit={event => { event.preventDefault(); const form = new FormData(event.currentTarget); requestAction("Record preparation", { action: "PRODUCTION", orderId: selected.orderId, itemId: item.id, text: String(form.get("reason") ?? ""), ...Object.fromEntries(["received", "prepared", "rejected", "extras", "remakes", "waste"].map(key => [key, Number(form.get(key))])) }); }}><p className="kitchen-sequence-help">Enter only the new quantities being recorded now. Earlier evidence cannot be overwritten.</p><div className="kitchen-count-grid">{[["received", "Receive now"], ["prepared", "Prepare now"], ["rejected", "Reject now"], ["extras", "Extra now"], ["remakes", "Remake now"], ["waste", "Waste now"]].map(([key, label]) => <label key={key}>{label}<input type="number" name={key} min={0} max={9999} required defaultValue={0}/></label>)}</div><label className="kitchen-reason">Reason or note<input name="reason" maxLength={500} placeholder="Required for rejection, extra, remake or waste"/></label><button className="r7-gold" disabled={busy}>Save prepared quantities</button></form></details>}
+          {selected.stage === "PREPARING" && !selected.cancellationPending && <details className="kitchen-quantity-adjustment"><summary>Record a quantity adjustment</summary><form onSubmit={event => { event.preventDefault(); const form = new FormData(event.currentTarget); requestAction("Record preparation", { action: "PRODUCTION", orderId: selected.orderId, itemId: item.id, text: String(form.get("reason") ?? ""), ...Object.fromEntries(["received", "prepared", "rejected", "extras", "remakes", "waste"].map(key => [key, Number(form.get(key))])) }); }}><p className="kitchen-sequence-help">Enter only the new quantities being recorded now. Earlier evidence cannot be overwritten.</p><div className="kitchen-count-grid">{[["received", "Receive now"], ["prepared", "Prepare now"], ["rejected", "Reject now"], ["extras", "Extra now"], ["remakes", "Remake now"], ["waste", "Waste now"]].map(([key, label]) => <label key={key}>{label}<input type="number" name={key} min={0} max={9999} required defaultValue={0}/></label>)}</div><label className="kitchen-reason">Reason or note<input name="reason" maxLength={500} placeholder="Required for rejection, extra, remake or waste"/></label><button className="r7-gold" disabled={busy}>Save prepared quantities</button></form></details>}
         </article>)}</section>
 
         <section className={`kitchen-reconciliation ${selected.issueComplete ? selected.differenceTotal === 0 ? "matched" : "difference" : "pending"}`}><div><small>Independent comparison</small><strong>Server recorded {selected.orderedTotal}</strong></div><div><small>Kitchen issued</small><strong>{selected.issueComplete ? selected.issuedTotal : "Pending"}</strong></div><div><small>Difference</small><strong>{selected.issueComplete ? `${selected.differenceTotal > 0 ? "+" : ""}${selected.differenceTotal}` : "—"}</strong></div></section>

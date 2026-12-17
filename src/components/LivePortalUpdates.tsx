@@ -27,7 +27,7 @@ export function LivePortalUpdates({scope}:{scope:Scope}){
     if(controller.signal.aborted||stopped)return;
     const hadCursor=cursor!==null;
     cursor=data.cursor;failures=0;setState("current");
-    pendingRefresh=pendingRefresh||Boolean((hadCursor&&data.resetRequired)||data.events.length||Date.now()-lastRecovery>=RECOVERY_MS);
+    pendingRefresh=pendingRefresh||Boolean((!hadCursor&&scope==="kitchen")||(hadCursor&&data.resetRequired)||data.events.length||Date.now()-lastRecovery>=RECOVERY_MS);
     if(pendingRefresh&&!data.hasMore){
      pendingRefresh=false;lastRecovery=Date.now();router.refresh();
     }

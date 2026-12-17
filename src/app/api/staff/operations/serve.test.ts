@@ -1,15 +1,17 @@
 import {beforeEach,describe,expect,it,vi} from "vitest";
 
 const m=vi.hoisted(()=>({
- context:vi.fn(),actor:vi.fn(),order:vi.fn(),audit:vi.fn(),proofUse:vi.fn(),stages:vi.fn(),update:vi.fn(),claim:vi.fn(),payments:vi.fn(),closeTickets:vi.fn(),notification:vi.fn(),detect:vi.fn(),product:vi.fn(),
+ context:vi.fn(),actor:vi.fn(),order:vi.fn(),orderSnapshot:vi.fn(),audit:vi.fn(),proofUse:vi.fn(),stages:vi.fn(),update:vi.fn(),claim:vi.fn(),payments:vi.fn(),closeTickets:vi.fn(),notification:vi.fn(),detect:vi.fn(),product:vi.fn(),
 }));
 vi.mock("@/lib/staff-access",()=>({getStaffContext:m.context}));
 vi.mock("@/lib/staff-service-actor",()=>({serviceActor:m.actor}));
 vi.mock("@/lib/discrepancy-detector",()=>({detectOperationalDiscrepancies:m.detect}));
 vi.mock("@/lib/ingredient-yields",()=>({trackServedIngredients:vi.fn()}));
+vi.mock("@/lib/operational-events",()=>({emitOperationalEvent:vi.fn(),emitOperationalEvents:vi.fn(),operationalAudience:()=>[]}));
 vi.mock("@/lib/prisma",()=>({prisma:{$transaction:async(fn:(tx:unknown)=>unknown)=>fn({
- auditLog:{findFirst:m.proofUse,findUnique:vi.fn().mockResolvedValue(null),findMany:m.stages,create:m.audit},
- productionTicket:{updateMany:m.closeTickets},order:{findFirst:m.order,update:m.update,updateMany:m.claim},payment:{findMany:m.payments},refund:{findMany:vi.fn().mockResolvedValue([])},notification:{create:m.notification},product:{findFirst:m.product},
+ auditLog:{findFirst:m.proofUse,findUnique:vi.fn().mockResolvedValue(null),findMany:m.stages,create:m.audit,updateMany:vi.fn()},
+ productionEvent:{findFirst:vi.fn().mockResolvedValue(null)},
+ productionTicket:{updateMany:m.closeTickets},order:{findFirst:m.order,findUnique:m.orderSnapshot,update:m.update,updateMany:m.claim},payment:{findMany:m.payments},refund:{findMany:vi.fn().mockResolvedValue([])},notification:{create:m.notification},product:{findFirst:m.product},
 })}}));
 
 import {POST} from "./route";
@@ -29,13 +31,39 @@ describe("original staff service confirmation",()=>{
  });
 
  it("requires fresh staff credentials on a shared POS",async()=>{expect((await POST(request({verificationToken:undefined}))).status).toBe(403);expect(m.audit).not.toHaveBeenCalled()});
- it("records an unserved cancellation request against the signed-in station", async()=>{
+ it.each(["OPEN","COMPLETED"])("queues removal of a line from a %s order for manager review", async(status)=>{
+  const updatedAt = new Date("2026-12-17T20:29:32.127Z");
+  const snapshot = order({status,updatedAt,reference:"ORD-1",items:[
+   {id:"juice",productId:"juice-product",product:{name:"Juice"},quantity:1,totalMinor:2000n,unitPriceMinor:2000n,_count:{}},
+   {id:"malt"},
+  ],payments:[],refunds:[],productionTickets:[{status:status==="OPEN"?"NEW":"COLLECTED"}]});
+  m.order.mockResolvedValue(snapshot);
+  m.orderSnapshot.mockResolvedValue(snapshot);
+  const response=await POST(request({action:"EDIT_ORDER",text:"Cancelled",correction:{updatedAt:updatedAt.toISOString(),itemId:"juice",quantity:0}}));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ok:true,reviewRequired:true,correctionId:expect.any(String)});
+  expect(m.audit).toHaveBeenCalledWith({data:expect.objectContaining({
+   action:"REQUEST_ORDER_EDIT",status:"Pending",entityId:"order",
+  })});
+  expect(m.update).not.toHaveBeenCalled();
+ });
+ it("cancels an unstarted unpaid customer order at the signed-in station", async()=>{
   m.context.mockResolvedValue({...await m.context(),allowed:["orders"]});
-  m.order.mockResolvedValue(order({productionTickets:[],outlet:{type:"HOTEL"}}));
+  m.order.mockResolvedValue(order({productionTickets:[{status:"ACCEPTED"}],outlet:{type:"HOTEL"},_count:{payments:0,refunds:0}}));
   const response=await POST(request({action:"CANCEL",text:"Customer changed their mind",verificationToken:undefined}));
   expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({cancelled:true});
   expect(m.actor).not.toHaveBeenCalled();
-  expect(m.audit).toHaveBeenCalledWith({data:expect.objectContaining({userId:"pos",action:"REQUEST_CANCELLATION"})});
+  expect(m.audit).toHaveBeenCalledWith({data:expect.objectContaining({userId:"pos",action:"CANCEL_ORDER"})});
+ });
+ it("sends a paid customer order to manager review without changing the order", async()=>{
+  m.context.mockResolvedValue({...await m.context(),allowed:["orders"]});
+  m.order.mockResolvedValue(order({productionTickets:[],outlet:{type:"HOTEL"},_count:{payments:1,refunds:0}}));
+  const response=await POST(request({action:"CANCEL",text:"Customer requested cancellation",verificationToken:undefined}));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({cancelled:false});
+  expect(m.update).not.toHaveBeenCalled();
+  expect(m.audit).toHaveBeenCalledWith({data:expect.objectContaining({action:"REQUEST_CANCELLATION",status:"Pending"})});
  });
  it("rejects whole-order cancellation without staff verification once service is recorded", async()=>{
   m.context.mockResolvedValue({...await m.context(),allowed:["orders"]});

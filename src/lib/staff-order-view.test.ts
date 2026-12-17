@@ -16,11 +16,10 @@ describe("Orders register",()=>{
   expect(drinkServiceStatus(order,drink)).toBe("Not served");
  });
  it("keeps payment and operational status independent",()=>{const o={...base,status:"COMPLETED",paymentStatus:"Part Paid"} as const;expect(matchesOrderFilter(o,"Completed")).toBe(true);expect(matchesOrderFilter(o,"Part Paid")).toBe(true);expect(matchesOrderFilter(o,"Uncompleted")).toBe(false);expect(matchesOrderFilter(o,"Paid")).toBe(false)});
- it("keeps cancelled and voided orders in cancellation history only",()=>{
+ it("excludes cancelled and voided orders from the staff register",()=>{
   for(const status of ["CANCELLED","VOIDED"] as const){
    const order={...base,status,cancelRequested:true,paymentStatus:"Paid" as const};
    expect(orderViewStatus(order)).toBe("Cancelled");
-   expect(matchesOrderFilter(order,"Cancelled")).toBe(true);
    for(const filter of ["All Orders","Uncompleted","Cancellation Requested","Paid","Unpaid"] as const){
     expect(matchesOrderFilter(order,filter)).toBe(false);
    }

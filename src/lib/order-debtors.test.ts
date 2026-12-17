@@ -12,7 +12,7 @@ it("shows part-paid stays before debt registration and combines lodging charges 
   const bill = { totalMinor: 2000000n, refunds: [], payments: [payment], debt: null, reservation };
   const paidCharge = { ...bill, totalMinor: 500000n };
   expect(summarizeLodgingBalances([bill, paidCharge])).toMatchObject([
-    { id: "stay", charged: 2500000, paid: 1000000, balance: 1500000, promisedDate: null },
+    { id: "stay", charged: 2500000, paid: 1000000, balance: 1500000 },
   ]);
   expect(summarizeLodgingBalances([paidCharge])).toEqual([]);
 });

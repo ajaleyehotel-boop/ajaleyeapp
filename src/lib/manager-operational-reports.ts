@@ -152,7 +152,7 @@ export async function getManagerOperationalReports(userId: string): Promise<Mana
         .filter((order) => !order.completedAt && minutes(order) > 8)
         .sort((left, right) => minutes(right) - minutes(left))
         .slice(0, 8)
-        .map((order) => ({ id: order.id, reference: order.reference, location: serviceLocationLabel(order.serviceLocation,order.outlet.name), staff: order.staff.name, minutes: minutes(order) })),
+        .map((order) => ({ id: order.id, reference: order.reference, location: serviceLocationLabel(order.serviceLocation,serviceLocationLabel(order.outlet.name)), staff: order.staff.name, minutes: minutes(order) })),
     };
   } catch {
     return empty;

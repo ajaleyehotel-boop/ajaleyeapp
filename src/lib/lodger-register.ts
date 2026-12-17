@@ -14,7 +14,7 @@ const stay = ["Reservation", "Lodgers at check-in", "Booked nights", "Scheduled 
   "Scheduled checkout (WAT)", "Actual checkout (WAT)", "Booked by", "Checked in by", "Checked out by"];
 const accounts = ["Reservation", "Lodging billed (NGN)", "Lodging paid (NGN)", "Lodging outstanding (NGN)",
   "Overstay charge (NGN)", "Overstay rate (%)", "Total stay charges (NGN)", "Total outstanding (NGN)",
-  "Lodging payments", "Debt contact", "Promised payment date", "Checkout reason or note"];
+  "Lodging payments", "Debt contact", "Checkout reason or note"];
 const timestamp = new Intl.DateTimeFormat("en-GB", {
   timeZone: "Africa/Lagos", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit",
 });
@@ -63,7 +63,7 @@ export async function loadLodgerRegister(propertyId: string, filters: LodgerRegi
             select: { reference: true, terminalReference: true, method: true, status: true, amountMinor: true, createdAt: true,
               refunds: { select: { amountMinor: true } } }, orderBy: { createdAt: "asc" },
           },
-          debt: { select: { customerName: true, phone: true, email: true, promisedDate: true } },
+          debt: { select: { customerName: true, phone: true, email: true } },
         },
       },
     },
@@ -120,7 +120,6 @@ export async function loadLodgerRegister(propertyId: string, filters: LodgerRegi
       amount(row.orders.reduce((sum, order) => sum + netOrderMinor(order), 0n)),
       amount(row.orders.reduce((sum, order) => sum + orderBalance(order), 0n)), paymentDetails,
       [...new Set(debts.map(debt => [debt.customerName, debt.phone, debt.email].filter(Boolean).join(" / ")))].join(" | "),
-      [...new Set(debts.map(debt => time(debt.promisedDate)?.split(" ")[0]))].join(" | "),
       departure?.reason ?? debtEvent?.reason ?? null]);
   }
   return sheets;

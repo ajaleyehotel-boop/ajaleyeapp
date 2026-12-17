@@ -58,4 +58,21 @@ describe("shift-free reconciliation", () => {
     })]);
     expect(JSON.stringify(result.byStaff)).not.toMatch(/shift|unassigned/i);
   });
+
+  it("adds legacy Lounge and Bar payments to the same reconciliation row", async () => {
+    mocks.outlets.mockResolvedValue([
+      { id: "bar", name: "Main Bar", type: "BAR" },
+      { id: "lounge", name: "Lounge", type: "LOUNGE" },
+    ]);
+    mocks.payments.mockResolvedValue(["bar", "lounge"].map(outletId => ({
+      outletId, method: "CASH", status: "RECORDED", amountMinor: 300000n, createdAt: new Date(),
+      outlet: { name: outletId }, staff: { id: "staff-1", name: "Operator", staffId: "OPER" },
+    })));
+    const result = await getReconciliationData("today", "lounge");
+    expect(result.outlets).toEqual([{ id: "bar-services", name: "Bar Services" }]);
+    expect(result.byOutlet).toEqual([expect.objectContaining({ key: "bar-services", expectedMinor: 600000, actualMinor: 600000 })]);
+    expect(mocks.payments).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ outlet: { propertyId: "property-1", id: { in: ["bar", "lounge"] } } }),
+    }));
+  });
 });

@@ -1,3 +1,4 @@
+import { serviceLocationLabel } from "@/lib/service-location-label";
 import "server-only";
 import { auth } from "../../auth";
 import { prisma } from "@/lib/prisma";
@@ -22,7 +23,7 @@ export async function getStaffHomeData() {
     prisma.auditLog.findMany({ where: { userId: user.id }, orderBy: { createdAt: "desc" }, take: 5, select: { id: true, action: true, description: true, createdAt: true } }),
   ]);
   const activities = [
-    ...recentOrders.map(order => ({ id: `order-${order.id}`, kind: order.status === "READY" ? "ready" : "order", title: order.status === "READY" ? "Kitchen Ready" : "Order Updated", detail: `${order.reference} · ${order.table?.name ?? order.outlet.name}${order.items.length ? ` · ${order.items.map(item => item.product.name).join(" & ")}` : ""}`, at: order.updatedAt })),
+    ...recentOrders.map(order => ({ id: `order-${order.id}`, kind: order.status === "READY" ? "ready" : "order", title: order.status === "READY" ? "Kitchen Ready" : "Order Updated", detail: `${order.reference} · ${order.table?.name ?? serviceLocationLabel(order.outlet.name)}${order.items.length ? ` · ${order.items.map(item => item.product.name).join(" & ")}` : ""}`, at: order.updatedAt })),
     ...recentAudit.map(item => ({ id: `audit-${item.id}`, kind: "notice", title: item.action.replaceAll("_", " "), detail: item.description, at: item.createdAt })),
   ].sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, 5);
   const paymentDuty = user.permissions.some(permission => permission.startsWith("payment."));

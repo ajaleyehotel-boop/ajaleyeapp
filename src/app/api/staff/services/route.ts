@@ -11,8 +11,7 @@ import { serviceActor } from "@/lib/staff-service-actor";
 import { laundryNextStage } from "@/lib/staff-service-rules";
 import { staffPaymentLabels, staffPaymentMethods } from "@/lib/staff-payment-method";
 import { orderBalance } from "@/lib/accounting";
-const schema=z.object({verificationToken:z.string().min(1),deviceId:z.string().min(1).max(80),purpose:z.enum(["LAUNDRY","PAYMENT"]),action:z.enum(["CREATE","COUNT","STAGE","INCIDENT","NOTE","REQUEST","PAY","MARK_UNPAID"]),id:z.string().optional(),method:z.enum(staffPaymentMethods).optional(),terminalReference:z.string().trim().regex(/^(?:[A-Za-z0-9-]{4,80})?$/).transform(value=>value||undefined).optional(),transferReference:z.string().trim().max(100).transform(value=>value||undefined).optional(),confirmed:z.boolean().optional(),customerName:z.string().trim().min(2).max(120).optional(),customerEmail:z.email().max(180).optional(),promisedDate:z.iso.date().optional(),phone:z.string().trim().max(30).optional(),text:z.string().trim().max(1000).optional(),items:z.string().trim().max(500).optional(),service:z.enum(["WASHING","IRONING","WASH_AND_IRON","DRY_CLEAN"]).optional(),due:z.string().datetime().optional(),rateId:z.string().optional(),quantity:z.number().int().positive().max(999).optional(),guest:z.string().trim().max(120).optional(),room:z.string().trim().max(40).optional(),amount:z.number().int().positive().max(10000000000).optional(),tendered:z.number().int().nonnegative().max(10000000000).optional()});
-const lagosDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit" });
+const schema=z.object({verificationToken:z.string().min(1),deviceId:z.string().min(1).max(80),purpose:z.enum(["LAUNDRY","PAYMENT"]),action:z.enum(["CREATE","COUNT","STAGE","INCIDENT","NOTE","REQUEST","PAY","MARK_UNPAID"]),id:z.string().optional(),method:z.enum(staffPaymentMethods).optional(),terminalReference:z.string().trim().regex(/^(?:[A-Za-z0-9-]{4,80})?$/).transform(value=>value||undefined).optional(),transferReference:z.string().trim().max(100).transform(value=>value||undefined).optional(),confirmed:z.boolean().optional(),customerName:z.string().trim().min(2).max(120).optional(),customerEmail:z.email().max(180).optional(),phone:z.string().trim().max(30).optional(),text:z.string().trim().max(1000).optional(),items:z.string().trim().max(500).optional(),service:z.enum(["WASHING","IRONING","WASH_AND_IRON","DRY_CLEAN"]).optional(),due:z.string().datetime().optional(),rateId:z.string().optional(),quantity:z.number().int().positive().max(999).optional(),guest:z.string().trim().max(120).optional(),room:z.string().trim().max(40).optional(),amount:z.number().int().positive().max(10000000000).optional(),tendered:z.number().int().nonnegative().max(10000000000).optional()});
 export async function POST(request:Request){
  const c=await getStaffContext();if(!c)return NextResponse.json({error:"Sign in at your POS centre."},{status:403});
  const parsed=schema.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Check the service details."},{status:400});const d=parsed.data;
@@ -50,8 +49,8 @@ export async function POST(request:Request){
    const balance=Number(orderBalance(order));
    if(balance<=0)throw Error("This order has no outstanding balance.");
    async function saveDebt() {
-    if(!d.customerName||!d.phone||d.phone.replace(/\D/g,"").length<7||!/^[+0-9()\s-]+$/.test(d.phone)||!d.promisedDate||d.promisedDate<lagosDate.format(new Date()))throw Error("Enter a customer name, valid phone number and a promised payment date of today or later.");
-    const details={customerName:d.customerName,phone:d.phone,email:d.customerEmail??null,promisedDate:new Date(`${d.promisedDate}T00:00:00Z`)};
+    if(!d.customerName||!d.phone||d.phone.replace(/\D/g,"").length<7||!/^[+0-9()\s-]+$/.test(d.phone))throw Error("Enter a customer name and valid phone number.");
+    const details={customerName:d.customerName,phone:d.phone,email:d.customerEmail??null};
     await tx.orderDebt.upsert({where:{orderId},create:{orderId,...details},update:details});
     debtRecorded=true;
    }

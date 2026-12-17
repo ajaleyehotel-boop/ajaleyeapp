@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   findProofUse: vi.fn(),
   createAudit: vi.fn(),
   findOrder: vi.fn(),
+  updateOrder: vi.fn(),
   createPayment: vi.fn(),
   createDebt: vi.fn(),
   findProductionEvent: vi.fn(),
@@ -30,6 +31,7 @@ vi.mock("@/lib/production-service", () => ({
   transitionProductionTicket: mocks.transition,
 }));
 vi.mock("@/lib/discrepancy-detector", () => ({ detectOperationalDiscrepancies: mocks.detect }));
+vi.mock("@/lib/operational-events", () => ({ emitOperationalEvent: vi.fn(), emitOperationalEvents: vi.fn(), operationalAudience: () => [] }));
 
 import { POST } from "./route";
 
@@ -74,8 +76,8 @@ describe("Kitchen Station operations", () => {
     mocks.detect.mockResolvedValue({ created: 0 });
     mocks.transaction.mockImplementation(async (callback: (transaction: unknown) => unknown) => callback({
       user: { findFirst: mocks.findEmployee },
-      auditLog: { findUnique: mocks.findAuditById, findFirst: mocks.findProofUse, create: mocks.createAudit },
-      order: { findFirst: mocks.findOrder },
+      auditLog: { findUnique: mocks.findAuditById, findFirst: mocks.findProofUse, create: mocks.createAudit, updateMany: vi.fn() },
+      order: { findFirst: mocks.findOrder, update: mocks.updateOrder },
       payment: { create: mocks.createPayment },
       orderDebt: { create: mocks.createDebt },
       productionEvent: { findFirst: mocks.findProductionEvent },
@@ -87,6 +89,31 @@ describe("Kitchen Station operations", () => {
     mocks.context.mockResolvedValue(null);
     expect((await POST(request())).status).toBe(403);
     expect(mocks.verifyProof).not.toHaveBeenCalled();
+  });
+
+  it("lets the signed-in Kitchen station cancel a lodger's unstarted food order", async () => {
+    mocks.findOrder.mockResolvedValue({ ...order, serviceType: "ROOM_SERVICE", productionTickets: [{ status: "NEW" }],
+      _count: { payments: 0, refunds: 0 } });
+    const response = await POST(request({ action: "CANCEL", text: "Lodger requested cancellation", verificationToken: undefined }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ cancelled: true });
+    expect(mocks.verifyProof).not.toHaveBeenCalled();
+    expect(mocks.findOrder).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({
+      productionTickets: { some: { propertyId: "hotel-1", department: "KITCHEN" } },
+    }) }));
+    expect(mocks.updateOrder).toHaveBeenCalledWith({ where: { id: "order-1" }, data: { status: "CANCELLED" } });
+  });
+
+  it("sends prepared food to manager review and preserves the Kitchen record", async () => {
+    mocks.findOrder.mockResolvedValue({ ...order, serviceType: "ROOM_SERVICE", productionTickets: [{ status: "READY" }],
+      _count: { payments: 0, refunds: 0 } });
+    const response = await POST(request({ action: "CANCEL", text: "Lodger requested cancellation", verificationToken: undefined }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ cancelled: false });
+    expect(mocks.updateOrder).not.toHaveBeenCalled();
+    expect(mocks.createAudit).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
+      action: "REQUEST_CANCELLATION", status: "Pending",
+    }) }));
   });
 
   it("credits a partial room-service cash payment to the verified Kitchen employee", async () => {
@@ -115,8 +142,7 @@ describe("Kitchen Station operations", () => {
     mocks.findOrder.mockResolvedValue({ ...order, totalMinor: 500000n, refunds: [], debt: null,
       reservation: { guest: { name: "Test Guest", phone: "08000000000", email: null } },
       payments: [{ method: "CASH", status: "RECORDED", amountMinor: 400000n, refunds: [] }] });
-    const promisedDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Lagos", dateStyle: "short" }).format(new Date());
-    const response = await POST(request({ action: "ROOM_DEBT", promisedDate }));
+    const response = await POST(request({ action: "ROOM_DEBT" }));
     expect(response.status).toBe(200);
     expect(mocks.createDebt).toHaveBeenCalledWith({ data: expect.objectContaining({
       orderId: "order-1", customerName: "Test Guest", phone: "08000000000",

@@ -1,0 +1,1 @@
+ALTER TABLE "OrderDebt" ALTER COLUMN "promisedDate" DROP NOT NULL;

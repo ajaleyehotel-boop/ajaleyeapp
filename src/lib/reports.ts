@@ -1,3 +1,4 @@
+import { serviceLocationLabel } from "@/lib/service-location-label";
 import "server-only";
 import { prisma } from "@/lib/prisma";
 import { businessRangeBounds, type BusinessRange } from "@/lib/date-range";
@@ -41,15 +42,15 @@ export async function getReportsData(range: BusinessRange = "month", from?: Date
     });
     for (const order of orders) {
       const value = net(order), day = trendDate.format(order.completedAt!);
-      outletMap.set(order.outlet.name, (outletMap.get(order.outlet.name) ?? 0) + value);
+      outletMap.set(serviceLocationLabel(order.outlet.name), (outletMap.get(serviceLocationLabel(order.outlet.name)) ?? 0) + value);
       trendMap.set(day, (trendMap.get(day) ?? 0) + value);
-      const staff = staffMap.get(order.staff.id) ?? { id: order.staff.id, name: order.staff.name, department: order.outlet.name, salesMinor: 0, orders: 0 };
+      const staff = staffMap.get(order.staff.id) ?? { id: order.staff.id, name: order.staff.name, department: serviceLocationLabel(order.outlet.name), salesMinor: 0, orders: 0 };
       staff.salesMinor += value; staff.orders += 1; staffMap.set(order.staff.id, staff);
       for (const item of order.items) categoryMap.set(item.product.category, (categoryMap.get(item.product.category) ?? 0) + Number(item.totalMinor));
     }
     for (const receipt of receipts) for (const item of receipt.items) purchaseMap.set(item.product.category, (purchaseMap.get(item.product.category) ?? 0) + Number(item.purchaseCostMinor));
     const stockMap = new Map<string, number>();
-    for (const item of inventory) stockMap.set(item.outlet.name, (stockMap.get(item.outlet.name) ?? 0) + Math.round(Number(item.quantity) * Number(item.product.priceMinor)));
+    for (const item of inventory) stockMap.set(serviceLocationLabel(item.outlet.name), (stockMap.get(serviceLocationLabel(item.outlet.name)) ?? 0) + Math.round(Number(item.quantity) * Number(item.product.priceMinor)));
     const slices = (map: Map<string, number>, total: number): Slice[] => [...map].map(([name, amountMinor]) => ({ name, amountMinor, percentage: total ? Number((amountMinor / total * 100).toFixed(1)) : 0 })).sort((a, b) => b.amountMinor - a.amountMinor);
     const stockTotal = [...stockMap.values()].reduce((sum, value) => sum + value, 0);
     return {

@@ -43,6 +43,7 @@ export type KitchenBoardTicket = {
   roomPaidMinor?: number;
   roomService?: boolean;
   roomDebtRecorded?: boolean;
+  cancellationPending?: boolean;
 };
 
 export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardTicket[]> {
@@ -104,6 +105,12 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
     orderBy: { createdAt: "desc" },
     take: 150,
   });
+  const requests = tickets.length ? await prisma.auditLog.findMany({
+    where: { propertyId, entityType: "Order", action: "REQUEST_CANCELLATION", status: "Pending",
+      entityId: { in: tickets.flatMap(ticket => ticket.orderId ? [ticket.orderId] : []) } },
+    select: { entityId: true },
+  }) : [];
+  const pendingCancellations = new Set(requests.map(request => request.entityId));
 
   return tickets.flatMap(ticket => {
     if (!ticket.order || !ticket.orderId) return [];
@@ -131,6 +138,7 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
       orderId: ticket.orderId,
       reference: ticket.order.reference,
       stage: ticket.status,
+      ...(pendingCancellations.has(ticket.orderId) ? { cancellationPending: true } : {}),
       ...(ticket.order.serviceType === "ROOM_SERVICE" && ticket.order.reservation ? { roomService: true } : {}),
       ...(canRecordRoomPayment ? {
         roomCashBalanceMinor: Number(roomBalance),
@@ -141,7 +149,7 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
       location: ticket.order.reservation?.room.number
         ? `Room ${ticket.order.reservation.room.number}`
         : ticket.order.table?.name ?? serviceLocationLabel(ticket.order.serviceLocation),
-      outlet: ticket.order.outlet.name,
+      outlet: serviceLocationLabel(ticket.order.outlet.name),
       notes: ticket.order.specialRequests,
       originalServer: ticket.order.staff,
       currentServer: ticket.order.currentServiceEmployee,
