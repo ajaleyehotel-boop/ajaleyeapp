@@ -14,16 +14,23 @@ const pageSize = 10;
 
 export function StaffCashHandoverReport({ report }: { report: Awaited<ReturnType<typeof cashHandoverReport>> }) {
   const [period, setPeriod] = useState<ActivityFilter["period"]>(report.filter.period);
+  const [from, setFrom] = useState(report.filter.from ?? "");
   const [page, setPage] = useState(0);
   const [dailyPage, setDailyPage] = useState(0);
   return <section className="staff-handover-report" aria-labelledby="staff-handover-heading">
     <h2 id="staff-handover-heading">Staff Cash Handovers</h2>
     <form method="get" className="staff-handover-filter">
       <label>Period <select name="period" value={period} onChange={event => setPeriod(event.target.value as ActivityFilter["period"])}>
-        {Object.entries(activityPeriods).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+        {Object.entries(activityPeriods).map(([value, text]) => <option key={value} value={value}>{value === "day" ? "Custom date" : text}</option>)}
       </select></label>
-      {(period === "day" || period === "custom") && <label>{period === "day" ? "Date" : "From"} <input name="from" type="date" defaultValue={report.filter.from} required/></label>}
-      {period === "custom" && <label>To <input name="to" type="date" defaultValue={report.filter.to} required/></label>}
+      <label>Staff member <select name="staff" defaultValue={report.selectedStaff}>
+        <option value="">All staff</option>
+        {report.staffOptions.map(person => <option key={person.id} value={person.id}>
+          {person.name}{person.staffId ? ` (${person.staffId})` : ""}
+        </option>)}
+      </select></label>
+      {(period === "day" || period === "custom") && <label>{period === "day" ? "Date" : "From"} <input name="from" type="date" value={from} onChange={event => setFrom(event.target.value)} required/></label>}
+      {period === "custom" && <label>To <input name="to" type="date" min={from || undefined} defaultValue={report.filter.to} required/></label>}
       {period === "selectedYear" && <label>Year <input name="year" type="number" min="1900" max="9998" defaultValue={report.filter.year} required/></label>}
       <button type="submit">Apply</button>
     </form>

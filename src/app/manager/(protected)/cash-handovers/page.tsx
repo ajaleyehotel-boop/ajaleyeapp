@@ -70,7 +70,7 @@ export default async function ManagerCashHandoversPage({ searchParams }: {
   const money = (minor: number) => currency.format(minor / 100);
   return <main className="staff-page">
     <header className="staff-heading"><h1>Daily Cash Handover</h1></header>
-    <div className="staff-panel"><StaffCashHandoverReport key={JSON.stringify(report.filter)} report={report}/></div>
+    <div className="staff-panel"><StaffCashHandoverReport key={JSON.stringify([report.filter, report.selectedStaff])} report={report}/></div>
     <section className="staff-panel">
       <h2>Property cash count</h2>
       <p>{now.toLocaleDateString("en-GB", { timeZone: "Africa/Lagos" })} WAT</p>
