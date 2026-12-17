@@ -18,7 +18,7 @@ export async function POST(request:Request){
  let actor;try{actor=await serviceActor(c,d,d.purpose)}catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Verify staff again."},{status:403})}
  try{const result=await prisma.$transaction(async tx=>{
   if(await tx.auditLog.findFirst({where:{propertyId:c.user.propertyId,after:{path:["verificationId"],equals:actor.verificationId}}}))throw Error("Verification already used. Refresh records and verify again.");
-  let entityId=d.id??"";const entityType=d.purpose==="LAUNDRY"?"LaundryOrder":"Order";let description=d.text??d.action;let receipt=null;let orderCompleted=false;
+  let entityId=d.id??"";const entityType=d.purpose==="LAUNDRY"?"LaundryOrder":"Order";let description=d.text??d.action;let receipt=null;let orderCompleted=false;let debtRecorded=false;
   if(d.purpose==="LAUNDRY"){
    if(d.action==="CREATE"){
     if(!d.rateId||!d.quantity||!d.due||!d.guest)throw Error("Select a configured laundry item, quantity, guest reference and due time.");const rate=await tx.laundryServiceRate.findFirst({where:{id:d.rateId,propertyId:c.user.propertyId,active:true,...(d.service?{service:d.service}:{})}});if(!rate)throw Error("Laundry creation requires an active configured service price.");const amount=rate.unitPriceMinor*BigInt(d.quantity);const order=await tx.laundryOrder.create({data:{reference:`LND-${crypto.randomUUID().slice(0,8).toUpperCase()}`,propertyId:c.user.propertyId,guestName:d.guest,roomNumber:d.room||null,itemSummary:`${d.quantity} × ${rate.itemName}`,service:rate.service,amountMinor:amount,dueAt:new Date(d.due),items:{create:{serviceRateId:rate.id,itemNameSnapshot:rate.itemName,quantity:d.quantity,unitPriceMinor:rate.unitPriceMinor,totalMinor:amount}}}});await tx.laundryEvent.create({data:{laundryOrderId:order.id,actorId:actor.user.id,type:"RECEIVED",itemCount:d.quantity,idempotencyKey:actor.verificationId,payloadHash:crypto.randomUUID(),verificationRef:actor.verificationId}});entityId=order.id;description=`${order.reference}: laundry received and counted by ${actor.user.name}`;
@@ -42,6 +42,7 @@ export async function POST(request:Request){
     if(!d.customerName||!d.phone||d.phone.replace(/\D/g,"").length<7||!/^[+0-9()\s-]+$/.test(d.phone)||!d.promisedDate||d.promisedDate<lagosDate.format(new Date()))throw Error("Enter a customer name, valid phone number and a promised payment date of today or later.");
     const details={customerName:d.customerName,phone:d.phone,email:d.customerEmail??null,promisedDate:new Date(`${d.promisedDate}T00:00:00Z`)};
     await tx.orderDebt.upsert({where:{orderId},create:{orderId,...details},update:details});
+    debtRecorded=true;
    }
    if(d.action==="MARK_UNPAID"){
     await saveDebt();
@@ -78,7 +79,7 @@ export async function POST(request:Request){
     receipt={reference:payment.reference,order:order.reference,originalStaff:order.staff.name,cashier:actor.user.name,terminal:c.user.staffId,shift:null,method,amount:amount,previousBalance:balance,balance:balance-amount,tendered:method==="CASH"?(d.tendered??amount):amount,change:method==="CASH"?(d.tendered??amount)-amount:0,at:payment.createdAt.toISOString()};
    }
   }
-  const review=["INCIDENT","REQUEST"].includes(d.action);await tx.auditLog.create({data:{propertyId:c.user.propertyId,userId:actor.user.id,module:`Staff ${d.purpose}`,action:`${d.purpose}_${d.action}`,status:review?"Pending Review":"Success",entityType,entityId,description,after:{...actor.attribution,text:d.text??null,...(receipt?{receipt}:{})}}});
+  const review=["INCIDENT","REQUEST"].includes(d.action);await tx.auditLog.create({data:{propertyId:c.user.propertyId,userId:actor.user.id,module:`Staff ${d.purpose}`,action:`${d.purpose}_${d.action}`,status:review?"Pending Review":"Success",entityType,entityId,description,after:{...actor.attribution,text:d.text??null,...(receipt?{receipt,debtRecorded}:{})}}});
   if(review)await tx.notification.create({data:{propertyId:c.user.propertyId,type:"APPROVAL",title:`${d.purpose} ${d.action.toLowerCase()} requires review`,body:description,entityType,entityId}});
   return{ok:true,receipt,orderCompleted};
  },{isolationLevel:"Serializable"});return NextResponse.json(result)}catch(e){

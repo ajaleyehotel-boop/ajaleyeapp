@@ -9,7 +9,7 @@ export const staffNavigation = [
   {id:"pos",label:"Payments",href:"/staff/pos",icon:"card"},
   {id:"debtors",label:"Debtors",href:"/staff/debtors",icon:"user"},
   {id:"clarifications",label:"Clarifications",href:"/staff/clarifications",icon:"message"},
-  {id:"daily-activity",label:"Daily Activity & Cash",href:"/staff/daily-activity",icon:"card"},
+  {id:"daily-activity",label:"My Activity & Cash",href:"/staff/daily-activity",icon:"card"},
   {id:"profile",label:"Profile",href:"/staff/profile",icon:"user"},
   {id:"pin-reset",label:"Reset Staff PIN",href:"/staff/pin-reset",icon:"key"},
   {id:"settings",label:"Settings",href:"/staff/settings",icon:"shield"},

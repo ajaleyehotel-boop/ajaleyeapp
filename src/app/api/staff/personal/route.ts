@@ -1,4 +1,5 @@
-import { businessRangeBounds } from "@/lib/date-range";
+import { activityFilter } from "@/lib/staff-activity-range";
+import { staffActivityReport } from "@/lib/staff-activity-report";
 import { assertCashReceipt,assertAssignedCashHandoverVerifier,canCollectOwnOrder } from "@/lib/staff-cash-policy";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -9,7 +10,7 @@ import { isMoneyReceived } from "@/lib/accounting";
 import { drawerMovementMinor } from "@/lib/staff-service-rules";
 import { remainingData } from "@/lib/staff-remaining";
 import { listOrderDebtors } from "@/lib/order-debtors";
-const schema=z.object({verificationToken:z.string(),deviceId:z.string().min(1).max(80),action:z.enum(["READ_DAILY_ACTIVITY","READ","READ_DEBTS","READ_ORDER_DEBTS","RESPONSE","ADDENDUM","START_SHIFT","CLOSE_SHIFT","DEBT_NOTE","DEBT_REQUEST","READ_HANDOVERS","CONFIRM_HANDOVER"]),id:z.string().optional(),text:z.string().trim().max(1000).optional(),idempotencyKey:z.string().uuid().optional(),outletId:z.string().optional(),duty:z.string().optional(),cash:z.number().int().nonnegative().max(10000000000).optional(),pending:z.number().int().nonnegative().optional()});
+const schema=z.object({filter:activityFilter.optional(),verificationToken:z.string(),deviceId:z.string().min(1).max(80),action:z.enum(["READ_DAILY_ACTIVITY","READ","READ_DEBTS","READ_ORDER_DEBTS","RESPONSE","ADDENDUM","START_SHIFT","CLOSE_SHIFT","DEBT_NOTE","DEBT_REQUEST","READ_HANDOVERS","CONFIRM_HANDOVER"]),id:z.string().optional(),text:z.string().trim().max(1000).optional(),idempotencyKey:z.string().uuid().optional(),outletId:z.string().optional(),duty:z.string().optional(),cash:z.number().int().nonnegative().max(10000000000).optional(),pending:z.number().int().nonnegative().optional()});
 export async function POST(request:Request){
  const c=await getStaffContext();if(!c)return NextResponse.json({error:"Sign in at your POS centre."},{status:403});const parsed=schema.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Check the staff action details."},{status:400});const d=parsed.data;if(d.action==="RESPONSE"||d.action==="ADDENDUM")return NextResponse.json({error:"Use the current clarification response workflow."},{status:410});if(d.action==="START_SHIFT"||d.action==="CLOSE_SHIFT")return NextResponse.json({error:"Shifts are no longer used. Verify the responsible staff member for each action."},{status:400});
  let actor;try{actor=await serviceActor(c,d,"PERSONAL")}catch(e){return NextResponse.json({error:e instanceof Error?e.message:"Staff verification required."},{status:403})}
@@ -34,32 +35,8 @@ export async function POST(request:Request){
   }
   if (d.action === "READ_DAILY_ACTIVITY") {
    if (!c.allowed.includes("daily-activity")) return NextResponse.json({ error: "Daily activity is unavailable at this station." }, { status: 403 });
-   const { start, end } = businessRangeBounds("today");
-   const createdAt = { gte: start, lt: end };
-   const propertyId = c.user.propertyId;
-   const staffId = actor.user.id;
-   const cashPayment = { staffId, method: "CASH" as const, outlet: { propertyId }, order: { serviceType: { not: "CAR_WASH" } } };
-   const [receipts, refunds, activity] = await Promise.all([
-    prisma.payment.aggregate({
-     where: { ...cashPayment, createdAt, status: { in: ["RECORDED", "VERIFIED", "SETTLED", "REFUNDED"] } },
-     _sum: { amountMinor: true },
-    }),
-    prisma.refund.aggregate({ where: { createdAt, payment: cashPayment }, _sum: { amountMinor: true } }),
-    prisma.auditLog.findMany({
-     where: { propertyId, userId: staffId, createdAt },
-     select: { id: true, action: true, description: true, createdAt: true },
-     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    }),
-   ]);
-   const cashReceived = Number(receipts._sum.amountMinor ?? 0n);
-   const cashRefunded = Number(refunds._sum.amountMinor ?? 0n);
-   return NextResponse.json({
-    daily: {
-     staff: actor.user.name, day: start.toISOString(), cashReceived, cashRefunded,
-     cashToHandover: cashReceived - cashRefunded,
-     activity: activity.map(({ createdAt, ...event }) => ({ ...event, at: createdAt.toISOString() })),
-    },
-   }, { headers: { "Cache-Control": "private, no-store" } });
+   const report = await staffActivityReport(c.user.propertyId, actor.user.id, d.filter ?? { period: "today" });
+   return NextResponse.json({ report }, { headers: { "Cache-Control": "private, no-store" } });
   }
   if(d.action==="READ"){
    const[orders,payments,movements,events,cases]=await Promise.all([prisma.order.findMany({where:{staffId:actor.user.id,...(actor.shift?{shiftId:actor.shift.id}:{})},select:{id:true,status:true,totalMinor:true,payments:{include:{refunds:true}}},take:200}),prisma.payment.findMany({where:{staffId:actor.user.id,...(actor.shift?{shiftId:actor.shift.id}:{})},include:{refunds:true},take:200}),actor.shift?prisma.cashMovement.findMany({where:{staffId:actor.user.id,outletId:actor.shift.outletId,createdAt:{gte:actor.shift.startedAt},status:"COMPLETED"}}):Promise.resolve([]),prisma.auditLog.findMany({where:{userId:actor.user.id,propertyId:c.user.propertyId},orderBy:{createdAt:"desc"},take:100}),prisma.varianceCase.findMany({where:{propertyId:c.user.propertyId,OR:[{salesStaffId:actor.user.id},{kitchenStaffId:actor.user.id}]},include:{order:{select:{reference:true}},product:{select:{name:true}},outlet:{select:{name:true}}},orderBy:{createdAt:"desc"},take:100})]);

@@ -3,6 +3,7 @@ const { listOrderDebtors } = vi.hoisted(() => ({ listOrderDebtors: vi.fn().mockR
 vi.mock("@/lib/order-debtors", () => ({ listOrderDebtors }));
 const m=vi.hoisted(()=>({context:vi.fn(),actor:vi.fn(),remaining:vi.fn(),tx:vi.fn(),used:vi.fn(),update:vi.fn(),shiftCreate:vi.fn(),orderCount:vi.fn()}));
 vi.mock("@/lib/staff-access",()=>({getStaffContext:m.context}));vi.mock("@/lib/staff-service-actor",()=>({serviceActor:m.actor}));vi.mock("@/lib/staff-remaining",()=>({remainingData:m.remaining}));vi.mock("@/lib/prisma",()=>({prisma:{$transaction:m.tx}}));
+vi.mock("@/lib/staff-activity-report", () => ({ staffActivityReport: vi.fn().mockResolvedValue({}) }));
 import {POST} from "./route";
 const request=(extra:Record<string,unknown>={})=>new Request("http://localhost/api/staff/personal",{method:"POST",body:JSON.stringify({verificationToken:"proof",deviceId:"device",action:"READ_DEBTS",...extra})});
 describe("personal staff scope without shift authorization",()=>{

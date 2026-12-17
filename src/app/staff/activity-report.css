@@ -1,0 +1,19 @@
+.staff-activity-report { min-width: 0; }
+.staff-activity-report > .r7-panel { margin-bottom: 12px; }
+.staff-activity-report > .r7-panel > header { flex-wrap: wrap; gap: 8px; }
+.staff-report-filters { display: flex; flex-wrap: wrap; gap: 10px; padding: 12px; align-items: end; }
+.staff-report-filters label { display: grid; gap: 4px; flex: 0 1 170px; min-width: 0; }
+.staff-report-date { padding: 0 12px 8px; }
+.staff-activity-report .staff-report-table { min-width: 840px; }
+.staff-report-table :is(th, td) { vertical-align: top; padding: 9px 12px; }
+.staff-report-table small { display: block; }
+.staff-report-table td:nth-child(4) { min-width: 140px; }
+.staff-report-table :is(td, th):nth-last-child(-n + 2) { white-space: nowrap; }
+.staff-report-table tfoot tr:last-child { color: var(--gold); background: #102c3b; font-weight: 700; }
+.staff-report-table tfoot td { text-align: right; }
+@media (max-width: 760px) {
+  .staff-report-filters label { flex: 1 1 130px; }
+  .staff-activity-report .staff-report-table :is(thead, tbody) tr > th:first-child {
+    position: sticky; left: 0; z-index: 1; background: #082431;
+  }
+}
