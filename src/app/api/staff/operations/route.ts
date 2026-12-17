@@ -13,6 +13,7 @@ import {createHash, randomUUID} from "node:crypto";
 import {detectOperationalDiscrepancies} from "@/lib/discrepancy-detector";
 import {canCoverServiceLocations,terminalRules} from "@/lib/staff-service-rules";
 import { trackServedIngredients } from "@/lib/ingredient-yields";
+import { guestOrderSource } from "@/lib/room-service-routing";
 const count=z.number().int().min(0).max(9999);
 const schema=z.object({correction:correctionInput.optional(),eventId:z.string().uuid(),verificationToken:z.string().optional(),deviceId:z.string().optional(),orderId:z.string().optional(),itemId:z.string().optional(),productId:z.string().optional(),action:z.enum(["ACCEPT","PREPARE","READY","COLLECT","PRODUCTION","KITCHEN_ONLY","SERVE","DRINK_READY","ACCEPT_DRINKS","NOTE","CANCEL","CORRECTION","EDIT_ORDER","HANDOVER","ADD_ITEM",...drinkLineActions]),quantity:z.number().int().min(1).max(99).optional(),text:z.string().trim().max(500).optional(),received:count.optional(),prepared:count.optional(),rejected:count.optional(),extras:count.optional(),remakes:count.optional(),waste:count.optional()});
 export async function GET() {
@@ -55,17 +56,19 @@ export async function POST(request:Request){
   const order=await tx.order.findFirst({where:{id:d.orderId,outlet:{propertyId:c.user.propertyId}},include:{items:{include:{product:{select:{name:true}}}},productionTickets:{select:{department:true,status:true}},outlet:{select:{type:true}}}});if(!order)throw Error("Order unavailable");
   const assignment=actorUser.outlets.find(item=>item.outletId===order.outletId);const terminal=terminalRules[c.user.staffId as keyof typeof terminalRules];
   const serviceType=stationAction||canCoverServiceLocations(actorUser)?order.outlet.type:assignment?.outlet.type;
-  const barAcceptsGuestDrinks = d.action === "ACCEPT_DRINKS" && order.originDevice === "guest-room-service"
-   && c.allowed.includes("indoor-bar") && terminal?.point !== "RECEPTION";
-  const stationOrder = !stationAction && !barAcceptsGuestDrinks && order.staffId !== actorUser.id
+  const barHandlesGuestDrinks = ["ACCEPT_DRINKS", "SERVE_DRINK", "SERVE_ALL_DRINKS"].includes(d.action)
+   && order.originDevice === guestOrderSource && order.intendedPaymentPoint === "RECEPTION"
+   && (terminal?.point === "INDOOR_BAR" || terminal?.point === "LOUNGE") && c.allowed.includes("indoor-bar")
+   && order.items.some(item => item.destination === "INDOOR_BAR" || item.destination === "LOUNGE");
+  const stationOrder = !stationAction && !barHandlesGuestDrinks && order.staffId !== actorUser.id
    && await stationSubmittedOrder(tx, c.user.propertyId, order.id, order.staffId);
   const mayClaim = stationOrder && !order.currentServiceEmployeeId;
   const assignedEmployee = stationOrder && order.currentServiceEmployeeId === actorUser.id;
-  if (!stationAction && !barAcceptsGuestDrinks && ((!mayClaim && !assignedEmployee && order.staffId !== actorUser.id) || !serviceType)) {
+  if (!stationAction && !barHandlesGuestDrinks && ((!mayClaim && !assignedEmployee && order.staffId !== actorUser.id) || !serviceType)) {
    throw Error("This order is outside your assignment");
   }
   if(!terminal)throw Error("Sign in at a service station.");
-  const sharedBarAction=barAcceptsGuestDrinks || ["BAR","LOUNGE"].includes(serviceType??"")&&c.allowed?.includes("indoor-bar")&&["SERVE","DRINK_READY","ACCEPT_DRINKS","ADD_ITEM","CANCEL","EDIT_ORDER",...drinkLineActions].includes(d.action);
+  const sharedBarAction=barHandlesGuestDrinks || ["BAR","LOUNGE"].includes(serviceType??"")&&c.allowed?.includes("indoor-bar")&&["SERVE","DRINK_READY","ACCEPT_DRINKS","ADD_ITEM","CANCEL","EDIT_ORDER",...drinkLineActions].includes(d.action);
   if(order.intendedPaymentPoint!==terminal.point&&!sharedBarAction){
    const createdHere=["SERVE","DRINK_READY","ADD_ITEM","CANCEL","EDIT_ORDER",...drinkLineActions].includes(d.action)&&await tx.auditLog.findFirst({where:{
     propertyId:c.user.propertyId,entityType:"Order",entityId:order.id,action:"CREATE_ORDER",

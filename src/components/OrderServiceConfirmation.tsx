@@ -113,6 +113,7 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
     || (open.action === "CANCEL" && !serviceRecorded)) ? open : null;
 
   return <div className="order-service-confirmation">
+    {!food && order.served && order.paymentStatus !== "Paid" && <p role="status">Drinks served. Payment is outstanding.</p>}
     {food && <p role="status"><strong>Food service</strong> {order.served ? "Served"
       : serviceAllowed ? (roomService ? "Ready for room delivery" : "Ready to serve")
       : productionServiceLabel({ stage: food.productionStage })}</p>}

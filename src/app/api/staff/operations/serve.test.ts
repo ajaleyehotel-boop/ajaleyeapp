@@ -142,4 +142,21 @@ describe("original staff service confirmation",()=>{
   expect(m.closeTickets).toHaveBeenCalledWith({where:{orderId:"order",propertyId:"hotel",department:{in:["LOUNGE"]},status:{not:"COLLECTED"}},data:{status:"COLLECTED",version:{increment:1}}});
   expect(m.audit).toHaveBeenCalledWith({data:expect.objectContaining({userId:"staff",action:"DRINK_READY",after:expect.objectContaining({shiftId:null,terminal:"LNG-01"})})});
  });
+ it("lets verified Bar staff confirm guest drinks while leaving food service and the original assignment intact", async()=>{
+  m.context.mockResolvedValue({
+   user:{id:"bar-pos",propertyId:"hotel",staffId:"IBR-01",permissions:["pos.login"]},
+   allowed:["indoor-bar"],shift:null,
+  });
+  m.order.mockResolvedValue(order({
+   staffId:"room-ordering-staff",originDevice:"guest-room-service",productionTickets:[],
+   items:[{id:"meal",destination:"KITCHEN"},{id:"drink",destination:"INDOOR_BAR"}],
+  }));
+  expect((await POST(request({action:"SERVE_ALL_DRINKS"}))).status).toBe(200);
+  expect(m.actor).toHaveBeenCalledTimes(1);
+  expect(m.claim).not.toHaveBeenCalled();
+  expect(m.audit).toHaveBeenCalledWith({data:expect.objectContaining({action:"DRINK_READY",userId:"staff"})});
+  expect(m.audit).toHaveBeenCalledWith({data:expect.objectContaining({
+   action:"SERVE_ALL_DRINKS",after:expect.objectContaining({itemIds:["drink"]}),
+  })});
+ });
 });
