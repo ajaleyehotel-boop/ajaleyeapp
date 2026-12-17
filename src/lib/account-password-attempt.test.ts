@@ -35,9 +35,17 @@ describe("shared account password attempt locking", () => {
   });
 
   it("clears failures atomically after a valid password", async () => {
-    mocks.rows.mockResolvedValueOnce([{ passwordHash: "hash", failedLogins: 3, lockedUntil: null, active: true }]);
+    mocks.rows.mockResolvedValueOnce([{ passwordHash: "hash", passwordVersion: 2, failedLogins: 3, lockedUntil: null, active: true }]);
     mocks.compare.mockResolvedValueOnce(true);
-    await expect(verifyAccountPasswordAttempt("station-1", "correct-password")).resolves.toEqual({ status: "VALID" });
+    await expect(verifyAccountPasswordAttempt("station-1", "correct-password")).resolves.toEqual({ status: "VALID", passwordVersion: 2 });
     expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ failedLogins: 0, lockedUntil: null, lastLoginAt: expect.any(Date) }) }));
+  });
+
+  it("verifies a manager action against the current account password without recording a login", async () => {
+    mocks.rows.mockResolvedValueOnce([{ passwordHash: "hash", passwordVersion: 3, failedLogins: 0, lockedUntil: null, active: true }]);
+    mocks.compare.mockResolvedValueOnce(true);
+    await expect(verifyAccountPasswordAttempt("manager", "001234", 6, { recordLogin: false }))
+      .resolves.toEqual({ status: "VALID", passwordVersion: 3 });
+    expect(mocks.update).toHaveBeenCalledWith({ where: { id: "manager" }, data: { failedLogins: 0, lockedUntil: null } });
   });
 });

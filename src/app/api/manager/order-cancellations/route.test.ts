@@ -8,8 +8,7 @@ vi.mock("@/lib/authorization", () => ({
   requireCashHandoverManager: async () => ({ id: "manager", propertyId: "hotel" }),
   authorizationStatus: () => undefined,
 }));
-vi.mock("@/lib/staff-pin-attempt", () => ({ verifyStaffPinAttempt: db.pin }));
-vi.mock("@/lib/staff-pin", () => ({ fourDigitPin: /^[0-9]{4}$/ }));
+vi.mock("@/lib/account-password-attempt", () => ({ verifyAccountPasswordAttempt: db.pin }));
 vi.mock("@/lib/operational-events", () => ({
   emitOperationalEvents: vi.fn(), operationalAudience: () => [],
 }));
@@ -28,17 +27,17 @@ vi.mock("@/lib/prisma", () => ({ prisma: {
   $transaction: (run: (tx: unknown) => unknown) => run(transaction),
 } }));
 import { GET, POST } from "./route";
-import { GET as reviewQueue } from "@/app/api/management/order-corrections/route";
+import { GET as reviewQueue, POST as reviewItem } from "@/app/api/management/order-corrections/route";
 import { recordOrderCancellation } from "@/lib/order-cancellation";
 import type { Prisma } from "@prisma/client";
 
 const request = (decision = "APPROVE") => new Request("http://localhost/api/manager/order-cancellations", {
-  method: "POST", body: JSON.stringify({ id: "request", decision, note: "Confirmed with staff", pin: "0000" }),
+  method: "POST", body: JSON.stringify({ id: "request", decision, note: "Confirmed with staff", pin: "000000" }),
 });
 
 beforeEach(() => {
   vi.clearAllMocks();
-  db.pin.mockResolvedValue({ status: "VALID", pinVersion: 1 });
+  db.pin.mockResolvedValue({ status: "VALID", passwordVersion: 1 });
   db.findRequest.mockImplementation(async ({ where }) => where.id ? { entityId: "order" } : null);
   db.order.mockResolvedValue({
     id: "order", reference: "ORD-1", status: "OPEN", productionTickets: [],
@@ -68,8 +67,20 @@ it("keeps an order with payment history intact", async () => {
 
 it("can reject a pending request without changing the order", async () => {
   expect((await POST(request("REJECT"))).status).toBe(200);
+  expect(db.pin).toHaveBeenCalledWith("manager", "000000", 6, { recordLogin: false });
   expect(db.updateOrder).not.toHaveBeenCalled();
   expect(db.updateRequests).toHaveBeenCalledWith(expect.objectContaining({ data: { status: "Rejected" } }));
+});
+
+it("requires six digits on both manager review routes before attempting verification", async () => {
+  const fourDigits = () => new Request("http://localhost/api/manager/order-cancellations", {
+    method: "POST", body: JSON.stringify({
+      id: "11111111-1111-4111-8111-111111111111", decision: "APPROVE", note: "Confirmed with staff", pin: "0000",
+    }),
+  });
+  expect((await POST(fourDigits())).status).toBe(400);
+  expect((await reviewItem(fourDigits())).status).toBe(400);
+  expect(db.pin).not.toHaveBeenCalled();
 });
 
 it("shows both whole-order and existing zero-quantity item requests under Review Cancellation", async () => {

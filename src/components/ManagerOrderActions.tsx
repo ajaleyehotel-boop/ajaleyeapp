@@ -56,7 +56,7 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
     const task = tasks.find(row => row.id === fields.get("task"));
     if (!cancellation && !assign && !task) return;
     const request = requests.find(row => row.id === fields.get("request"));
-    if (cancellation && (!request || pin.length !== 4)) return;
+    if (cancellation && (!request || pin.length !== 6)) return;
     const body = cancellation ? { id: fields.get("request"), decision: fields.get("decision"), note: fields.get("note"), pin }
       : {
           idempotencyKey: crypto.randomUUID(),
@@ -105,7 +105,7 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
         <label>Cancellation request<select name="request" required>{requests.map(row => <option key={row.id} value={row.id}>{row.item ?? (row.kind === "order" ? "Whole order" : "Item removal")} · {row.staff ?? "Staff"} · {row.reason}</option>)}</select></label>
         <label>Decision<select name="decision" defaultValue="" required><option value="" disabled>Select a decision</option><option value="APPROVE">Approve cancellation</option><option value="REJECT">Reject request</option></select></label>
         <label>Decision reason<input name="note" required minLength={5} maxLength={500}/></label>
-        <ManualPinKeypad label="Manager PIN" value={pin} onChange={setPin} disabled={busy}/>
+        <ManualPinKeypad label="Manager PIN (6 digits)" digits={6} value={pin} onChange={setPin} disabled={busy}/>
       </> : assign ? <>
         <label>Employee<select name="employee" defaultValue="" required><option value="" disabled>Select staff</option>{staff.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
         <label>Follow-up<input name="title" required minLength={3} maxLength={160} defaultValue={`Follow up on ${order.reference}`}/></label>
@@ -114,7 +114,7 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
         {action === "Priority" ? <label>Priority<select name="priority" defaultValue="HIGH">{["LOW", "NORMAL", "HIGH", "URGENT"].map(priority => <option key={priority}>{priority}</option>)}</select></label>
           : <label>Explanation requested<textarea name="note" required maxLength={1000}/></label>}
       </>}
-      <button type="submit" disabled={busy || (cancellation && pin.length !== 4)}>Save</button>
+      <button type="submit" disabled={busy || (cancellation && pin.length !== 6)}>Save</button>
     </form>}
     {busy && <p role="status">{loaded ? "Saving…" : "Loading…"}</p>}
     {message && <p role="status">{message}</p>}

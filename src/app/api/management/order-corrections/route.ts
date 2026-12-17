@@ -2,15 +2,15 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { authorizationStatus, requireCashHandoverManager, requireOwnerFinancialAccess } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
-import { verifyStaffPinAttempt } from "@/lib/staff-pin-attempt";
-import { fourDigitPin } from "@/lib/staff-pin";
+import { verifyAccountPasswordAttempt } from "@/lib/account-password-attempt";
+import { passwordForRole } from "@/lib/account-password-policy";
 import { isMoneyReceived } from "@/lib/accounting";
 import { applyCorrection, correctionOrderInclude, prepareCorrection, type OrderCorrection } from "@/lib/order-corrections";
 import { emitOperationalEvents, operationalAudience } from "@/lib/operational-events";
 
 const headers = { "Cache-Control": "private, no-store" };
 const schema = z.object({
-  id: z.uuid(), decision: z.enum(["APPROVE", "REJECT", "REFUND"]), pin: z.string().regex(fourDigitPin),
+  id: z.uuid(), decision: z.enum(["APPROVE", "REJECT", "REFUND"]), pin: passwordForRole("MANAGER"),
   note: z.string().trim().min(5).max(500), receipt: z.string().trim().max(100).optional(),
   amountMinor: z.number().int().positive().safe().optional(),
 });
@@ -61,12 +61,12 @@ export async function POST(request: Request) {
     const parsed = schema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return Response.json({ error: "Enter a decision, note and manager PIN." }, { status: 400, headers });
     const input = parsed.data;
-    const proof = await verifyStaffPinAttempt(manager.id, input.pin);
+    const proof = await verifyAccountPasswordAttempt(manager.id, input.pin, 6, { recordLogin: false });
     if (proof.status !== "VALID") return Response.json({ error: "Manager PIN verification failed." }, { status: proof.status === "LOCKED" ? 429 : 403, headers });
     const outcome = await prisma.$transaction(async tx => {
       const propertyId = manager.propertyId;
       await tx.$queryRaw`SELECT id FROM "AuditLog" WHERE id = ${input.id} AND "propertyId" = ${propertyId} FOR UPDATE`;
-      if (!await tx.user.findFirst({ where: { id: manager.id, active: true, role: "MANAGER", propertyId, transactionPinVersion: proof.pinVersion }, select: { id: true } })) {
+      if (!await tx.user.findFirst({ where: { id: manager.id, active: true, role: "MANAGER", propertyId, passwordVersion: proof.passwordVersion }, select: { id: true } })) {
         throw Error("Manager verification changed. Verify again.");
       }
       const event = await tx.auditLog.findFirst({ where: { id: input.id, propertyId, action: "REQUEST_ORDER_EDIT", status: "Pending", entityType: "Order" } });

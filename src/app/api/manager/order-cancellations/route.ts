@@ -1,8 +1,8 @@
 import { z } from "zod";
 import { authorizationStatus, requireCashHandoverManager } from "@/lib/authorization";
 import { prisma } from "@/lib/prisma";
-import { fourDigitPin } from "@/lib/staff-pin";
-import { verifyStaffPinAttempt } from "@/lib/staff-pin-attempt";
+import { passwordForRole } from "@/lib/account-password-policy";
+import { verifyAccountPasswordAttempt } from "@/lib/account-password-attempt";
 import { emitOperationalEvents, operationalAudience } from "@/lib/operational-events";
 import { cancellationOrderInclude, orderCancellationState } from "@/lib/order-cancellation";
 
@@ -11,7 +11,7 @@ const decisionSchema = z.object({
   id: z.string().min(1).max(80),
   decision: z.enum(["APPROVE", "REJECT"]),
   note: z.string().trim().min(5).max(500),
-  pin: z.string().regex(fourDigitPin),
+  pin: passwordForRole("MANAGER"),
 });
 const pending = { action: "REQUEST_CANCELLATION", entityType: "Order", status: "Pending" };
 
@@ -51,13 +51,13 @@ export async function POST(request: Request) {
     const parsed = decisionSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return Response.json({ error: "Enter a decision, reason and manager PIN." }, { status: 400, headers });
     const { id, decision, note, pin } = parsed.data;
-    const proof = await verifyStaffPinAttempt(manager.id, pin);
+    const proof = await verifyAccountPasswordAttempt(manager.id, pin, 6, { recordLogin: false });
     if (proof.status !== "VALID") return Response.json({ error: "Manager PIN verification failed." }, { status: proof.status === "LOCKED" ? 429 : 403, headers });
     const propertyId = manager.propertyId;
     const approved = decision === "APPROVE";
     const outcome = await prisma.$transaction(async tx => {
       const account = await tx.user.findFirst({
-        where: { id: manager.id, propertyId, active: true, role: "MANAGER", transactionPinVersion: proof.pinVersion },
+        where: { id: manager.id, propertyId, active: true, role: "MANAGER", passwordVersion: proof.passwordVersion },
         select: { id: true },
       });
       if (!account) throw new Error("Manager verification changed. Verify again.");

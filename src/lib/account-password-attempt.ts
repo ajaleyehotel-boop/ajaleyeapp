@@ -3,13 +3,13 @@ import { Prisma } from "@prisma/client";
 import { compareAccountPassword } from "@/lib/account-password-hash";
 import { prisma } from "@/lib/prisma";
 
-type PasswordAttemptResult = { status: "VALID" | "INVALID" | "LOCKED" };
+type PasswordAttemptResult = { status: "VALID"; passwordVersion: number } | { status: "INVALID" | "LOCKED" };
 
 /** Serialize password attempts for one shared account so parallel failures cannot evade lockout. */
-export async function verifyAccountPasswordAttempt(userId: string, password: string, minimumLength = 8): Promise<PasswordAttemptResult> {
+export async function verifyAccountPasswordAttempt(userId: string, password: string, minimumLength = 8, { recordLogin = true } = {}): Promise<PasswordAttemptResult> {
   return prisma.$transaction(async tx => {
-    const rows = await tx.$queryRaw<Array<{ passwordHash: string | null; failedLogins: number; lockedUntil: Date | null; active: boolean }>>(Prisma.sql`
-      SELECT "passwordHash", "failedLogins", "lockedUntil", active
+    const rows = await tx.$queryRaw<Array<{ passwordHash: string | null; passwordVersion: number; failedLogins: number; lockedUntil: Date | null; active: boolean }>>(Prisma.sql`
+      SELECT "passwordHash", "passwordVersion", "failedLogins", "lockedUntil", active
       FROM "User"
       WHERE id = ${userId}
       FOR UPDATE
@@ -25,7 +25,7 @@ export async function verifyAccountPasswordAttempt(userId: string, password: str
       await tx.user.update({ where: { id: userId }, data: { failedLogins: failures, lockedUntil: locked ? new Date(Date.now() + 15 * 60_000) : null } });
       return { status: locked ? "LOCKED" : "INVALID" };
     }
-    await tx.user.update({ where: { id: userId }, data: { failedLogins: 0, lockedUntil: null, lastLoginAt: now } });
-    return { status: "VALID" };
+    await tx.user.update({ where: { id: userId }, data: { failedLogins: 0, lockedUntil: null, ...(recordLogin ? { lastLoginAt: now } : {}) } });
+    return { status: "VALID", passwordVersion: row.passwordVersion };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
 }

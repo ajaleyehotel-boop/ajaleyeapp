@@ -97,7 +97,7 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
     {!loadError && loaded && !rows.length && <p>No submitted cancellations or corrections.</p>}
     {selectedRow && <form className="staff-handover-filter" key={selectedRow.id} onSubmit={async event => {
       event.preventDefault();
-      if (!decision || pin.length !== 4 || busy) return;
+      if (!decision || pin.length !== 6 || busy) return;
       const fields = new FormData(event.currentTarget);
       const entered = pin;
       setPin(""); setBusy(true); setMessage("");
@@ -128,8 +128,8 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
         <label>Amount already refunded (₦) <input name="amount" type="number" min="0.01" step="0.01" required/></label>
       </>}
       <label>Decision note <input name="note" minLength={5} maxLength={500} required/></label>
-      <ManualPinKeypad label="Manager PIN" value={pin} onChange={setPin} disabled={busy}/>
-      <button type="submit" disabled={busy || !decision || pin.length !== 4}>Save decision</button>
+      <ManualPinKeypad label="Manager PIN (6 digits)" digits={6} value={pin} onChange={setPin} disabled={busy}/>
+      <button type="submit" disabled={busy || !decision || pin.length !== 6}>Save decision</button>
       <button type="button" onClick={() => { setSelected(""); setPin(""); }}>Close</button>
     </form>}
   </section>;
