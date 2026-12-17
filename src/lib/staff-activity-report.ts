@@ -1,4 +1,5 @@
 import "server-only";
+import { staffCashReceipts, type CashReceiptDetails } from "@/lib/staff-daily-cash-handover";
 import { prisma } from "@/lib/prisma";
 import { isMoneyReceived, netOrderMinor, orderBalance } from "@/lib/accounting";
 import { activityBounds, type ActivityFilter } from "@/lib/staff-activity-range";
@@ -67,7 +68,7 @@ export async function staffActivityReport(propertyId: string, staffId: string, f
   const { start, end } = activityBounds(filter);
   const createdAt = { gte: start, lt: end };
   const paymentScope = { staffId, outlet: { propertyId }, order: orderScope(propertyId) };
-  const [audits, receipts, refunds, debts] = await Promise.all([
+  const [audits, receipts, refunds, debts, handovers] = await Promise.all([
     prisma.auditLog.findMany({
       where: { propertyId, userId: staffId, createdAt, action: { notIn: ledgerActions } },
       select: { id: true, action: true, entityType: true, entityId: true, description: true, status: true, createdAt: true, after: true },
@@ -81,6 +82,7 @@ export async function staffActivityReport(propertyId: string, staffId: string, f
       select: { id: true, reference: true, amountMinor: true, createdAt: true, payment: { select: { method: true } }, order: { select: orderSelect } },
     }),
     employeeDebts(propertyId, staffId),
+    filter.period === "today" ? staffCashReceipts(prisma, propertyId, staffId, start.toISOString()) : [],
   ]);
   const orderIds = [...new Set(audits.flatMap(event => event.entityType === "Order" && event.entityId ? [event.entityId] : []))];
   const orders = orderIds.length ? await prisma.order.findMany({
@@ -120,6 +122,9 @@ export async function staffActivityReport(propertyId: string, staffId: string, f
   return {
     from: start.toISOString(), to: new Date(end.getTime() - 1).toISOString(),
     cashReceived, cashRefunded, netCash: cashReceived - cashRefunded, activity, debts,
+    handovers: handovers.map(row => ({
+      id: row.id, at: row.createdAt.toISOString(), ...row.after as CashReceiptDetails,
+    })),
   };
 }
 

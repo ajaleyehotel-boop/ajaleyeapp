@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Empty, Panel } from "@/components/StaffRedesignUI";
 import { day, Modal, ServiceGate, useStaffService } from "@/components/StaffRemainingShared";
 import { activityFilter, activityPeriods, type ActivityFilter } from "@/lib/staff-activity-range";
@@ -32,6 +32,9 @@ export function StaffDailyActivity() {
   const [draft, setDraft] = useState<ActivityFilter>({ period: "today" });
   const [filter, setFilter] = useState<ActivityFilter>({ period: "today" });
   const [record, setRecord] = useState<{ token: string; filter: ActivityFilter; report: StaffActivityReport } | null>(null);
+  const [handoverMessage, setHandoverMessage] = useState("");
+  const [handoverBusy, setHandoverBusy] = useState(false);
+  const handoverRequest = useRef<{ key: string; id: string } | null>(null);
   const [history, setHistory] = useState(false);
   const [activityPage, setActivityPage] = useState(0);
   const [debtPage, setDebtPage] = useState(0);
@@ -58,6 +61,8 @@ export function StaffDailyActivity() {
     return () => { current = false; clearInterval(timer); };
   }, [token, filter]);
 
+  const remitted = report?.handovers.reduce((sum, row) => sum + row.amountMinor, 0) ?? 0;
+  const remaining = (report?.netCash ?? 0) - remitted;
   const debts = report?.debts.filter(debt => history
     ? debt.recordedAt >= report.from && debt.recordedAt <= report.to
     : debt.balance > 0) ?? [];
@@ -109,12 +114,76 @@ export function StaffDailyActivity() {
           <tfoot>
             <tr><th scope="row" colSpan={8}>Total cash received</th><td>{amount(report.cashReceived)}</td></tr>
             <tr><th scope="row" colSpan={8}>Less cash refunds</th><td>{amount(report.cashRefunded)}</td></tr>
-            <tr><th scope="row" colSpan={8}>{filter.period === "today" ? report.netCash < 0 ? "Cash shortfall to review" : "Cash to remit today" : "Net cash for selected period"}</th><td>{amount(report.netCash)}</td></tr>
+            {filter.period === "today" && <tr><th scope="row" colSpan={8}>Cash received by manager</th><td>{amount(remitted)}</td></tr>}
+            <tr><th scope="row" colSpan={8}>{filter.period === "today" ? remaining < 0 ? "Cash difference to review" : "Cash remaining to remit today" : "Net cash for selected period"}</th><td>{amount(filter.period === "today" ? remaining : report.netCash)}</td></tr>
           </tfoot>
         </table></div>
         <Pager page={page} count={report.activity.length} change={setActivityPage}/>
       </>}
     </Panel>
+    {report && filter.period === "today" && <Panel title="Cash handover">
+      {remaining > 0 && <form key={token} className="staff-report-filters" autoComplete="off" onSubmit={async event => {
+        event.preventDefault();
+        const proof = session.proof;
+        if (!proof || handoverBusy) return;
+        const form = event.currentTarget;
+        const fields = new FormData(form);
+        const pinFields = Array.from(form.querySelectorAll<HTMLInputElement>("[data-manager-pin-digit]"));
+        const pin = pinFields.map(field => field.value).join("");
+        pinFields.forEach(field => { field.value = ""; });
+        const details = {
+          day: report.from, amountMinor: Math.round(Number(fields.get("received")) * 100),
+          managerCode: String(fields.get("managerCode") ?? ""), note: String(fields.get("note") ?? "").trim(),
+        };
+        const key = JSON.stringify([proof.staff.staffId, details]);
+        if (handoverRequest.current?.key !== key) handoverRequest.current = { key, id: crypto.randomUUID() };
+        setHandoverBusy(true);
+        setHandoverMessage("");
+        try {
+          const response = await fetch("/api/staff/daily-cash-handover", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...details, requestId: handoverRequest.current.id, pin, verificationToken: proof.token, deviceId: proof.deviceId }),
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            if (response.status === 403) session.setProof(null);
+            throw new Error(result.error ?? "Cash handover could not be saved.");
+          }
+          handoverRequest.current = null;
+          form.reset();
+          setHandoverMessage("Cash receipt confirmed by the manager.");
+          setFilter(current => ({ ...current }));
+        } catch (failure) {
+          setHandoverMessage(failure instanceof Error ? failure.message : "Cash handover could not be saved.");
+        } finally {
+          setHandoverBusy(false);
+        }
+      }}>
+        <label>Cash handed over (₦)<input name="received" type="number" required step="0.01" min="0.01" max={remaining / 100}/></label>
+        <label>Manager staff ID<input name="managerCode" required maxLength={80} autoComplete="off"/></label>
+        <fieldset className="staff-handover-pin">
+          <legend>Manager PIN</legend>
+          {[1, 2, 3, 4].map(index => <input key={index} aria-label={`Manager PIN digit ${index}`}
+            data-manager-pin-digit type="password" inputMode="numeric" pattern="[0-9]" required maxLength={1}
+            autoComplete="off" onPaste={event => event.preventDefault()} onDrop={event => event.preventDefault()}
+            onChange={event => {
+              const field = event.currentTarget;
+              if (!/^[0-9]$/.test(field.value)) { field.value = ""; return; }
+              const next = field.nextElementSibling;
+              if (next instanceof HTMLInputElement) next.focus();
+            }}/>)}
+        </fieldset>
+        <label>Note (optional)<input name="note" maxLength={300}/></label>
+        <button className="r7-gold" disabled={handoverBusy}>Confirm cash received</button>
+      </form>}
+      {report.handovers.length > 0 ? <div className="r7-table-wrap"><table>
+        <thead><tr>{["Date", "Time (WAT)", "Received by", "Cash received", "Note"].map(text => <th scope="col" key={text}>{text}</th>)}</tr></thead>
+        <tbody>{report.handovers.map(row => <tr key={row.id}>
+          <td>{day(row.at)}</td><td>{clock(row.at)}</td><td>{row.managerName}</td><td>{amount(row.amountMinor)}</td><td>{row.note ?? "—"}</td>
+        </tr>)}</tbody>
+      </table></div> : <p className="staff-report-date">No cash handover confirmed today.</p>}
+    </Panel>}
+    {token && handoverMessage && <p role="status" className="r7-notice">{handoverMessage}</p>}
     {report && <Panel title="My Debtors" action={<label>Show <select value={history ? "history" : "unpaid"} onChange={event => {
       setHistory(event.target.value === "history"); setDebtPage(0);
     }}><option value="unpaid">Unpaid balances</option><option value="history">History for selected period</option></select></label>}>
