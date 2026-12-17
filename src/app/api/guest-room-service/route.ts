@@ -77,6 +77,7 @@ export async function POST(request: Request) {
           orderBy: { createdAt: "desc" }, take: 20,
           select: {
             id:true,reference:true,status:true,totalMinor:true,productionTickets:{select:{status:true,department:true}},
+            items:{select:{destination:true}},
             refunds:{select:{amountMinor:true}},
             payments:{select:{method:true,status:true,amountMinor:true,refunds:{select:{amountMinor:true}}}},
           },
@@ -87,7 +88,8 @@ export async function POST(request: Request) {
         });
         const servedIds = new Set(delivered.map(({ entityId }) => entityId));
         return json({ orders: orders.map(order => ({
-          reference:order.reference,status:order.status,productionTickets:order.productionTickets,totalMinor:Number(order.totalMinor),
+          reference:order.reference,status:order.status,productionTickets:order.productionTickets.filter(ticket =>
+            order.items.some(item => item.destination === ticket.department)),totalMinor:Number(order.totalMinor),
           delivered:servedIds.has(order.id),paid:orderBalance(order)===0n,
         })) });
       }

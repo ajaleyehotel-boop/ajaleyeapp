@@ -1,0 +1,8 @@
+.drink-service-table table { min-width: 275px; }
+.drink-service-table :is(th, td) { padding: 7px 5px; }
+.drink-service-table td:nth-child(2) { white-space: nowrap; }
+.drink-service-table button, .drink-service-actions button { min-height: 44px; white-space: nowrap; }
+.drink-service-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-block: 8px; }
+.drink-service-actions label { display: grid; gap: 4px; min-width: 0; }
+.drink-service-actions :is(input, select) { max-width: 100%; min-height: 44px; }
+.drink-service-actions select option { color: #142531; background: #fff; }
