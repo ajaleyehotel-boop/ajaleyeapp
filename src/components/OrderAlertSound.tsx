@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import {useEffect,useRef,useState} from "react";
 import {Volume2,VolumeX} from "lucide-react";
 
@@ -7,17 +8,19 @@ import "./order-alert-sound.css";
 
 const repeatMs=5000;
 const alertGain=.28;
+const priorityGain=.75;
 
-type AlertProps = { pending: number; label: string; announcement?: string; ready?: number };
+type AlertProps = { pending: number; label: string; announcement?: string; ready?: number; priorityReady?: boolean };
 
-export function OrderAlertSound({pending,label,announcement,ready=0}:AlertProps){
+export function OrderAlertSound({pending,label,announcement,ready=0,priorityReady=false}:AlertProps){
  const audio=useRef<AudioContext|null>(null);
  const[enabled,setEnabled]=useState(false);
+ const[unlocked,setUnlocked]=useState(false);
  const[error,setError]=useState("");
 
- useEffect(()=>()=>{if(audio.current)void audio.current.close();},[]);
+ useEffect(()=>()=>{if(audio.current){void audio.current.close();audio.current=null;}},[]);
 
- function play(context:AudioContext){
+ function play(context:AudioContext, volume=alertGain){
   if(context.state!=="running")return;
   const now=context.currentTime;
   const oscillator=context.createOscillator();
@@ -25,8 +28,8 @@ export function OrderAlertSound({pending,label,announcement,ready=0}:AlertProps)
   oscillator.frequency.setValueAtTime(660,now);
   oscillator.frequency.setValueAtTime(880,now+.18);
   gain.gain.setValueAtTime(.001,now);
-  gain.gain.linearRampToValueAtTime(alertGain,now+.015);
-  gain.gain.setValueAtTime(alertGain,now+.31);
+  gain.gain.linearRampToValueAtTime(volume,now+.015);
+  gain.gain.setValueAtTime(volume,now+.31);
   gain.gain.exponentialRampToValueAtTime(.001,now+.42);
   oscillator.connect(gain).connect(context.destination);
   oscillator.start(now);
@@ -36,15 +39,16 @@ export function OrderAlertSound({pending,label,announcement,ready=0}:AlertProps)
 
  const hasPending=pending>0;
  const hasReady=ready>0;
+ const shouldPlay = enabled || (priorityReady && hasReady && unlocked);
  useEffect(()=>{
-  if(!enabled||(!hasPending&&!hasReady))return;
+  if(!shouldPlay||(!hasPending&&!hasReady))return;
   const speech = typeof window.SpeechSynthesisUtterance === "function" ? window.speechSynthesis : undefined;
   const message = [
    hasPending ? announcement : undefined,
    hasReady ? "Food is ready" : undefined,
   ].filter(Boolean).join(". ");
   const notify=()=>{
-   if(audio.current)play(audio.current);
+   if(audio.current)play(audio.current, priorityReady && hasReady ? priorityGain : alertGain);
    if(speech && message && !speech.speaking && !speech.pending){
     const utterance = new SpeechSynthesisUtterance(message);
     utterance.lang = "en-NG";
@@ -58,20 +62,45 @@ export function OrderAlertSound({pending,label,announcement,ready=0}:AlertProps)
    window.clearInterval(interval);
    if(message) speech?.cancel();
   };
- },[enabled,hasPending,hasReady,announcement]);
+ },[shouldPlay,hasPending,hasReady,announcement,priorityReady]);
 
- async function toggle(){
-  if(enabled){setEnabled(false);return}
+ async function unlock(){
   try{
    const context=audio.current??new AudioContext();
    audio.current=context;
    await context.resume();
    if(context.state!=="running")throw Error("Sound unavailable");
    setError("");
+   setUnlocked(true);
+   return context;
+  }catch{setError("Tap Enable alert sound to allow audio on this device.");return null}
+ }
+
+ useEffect(()=>{
+  if(!priorityReady||unlocked)return;
+  const activate=()=>{void unlock()};
+  window.addEventListener("pointerup",activate);
+  window.addEventListener("keydown",activate);
+  return()=>{
+   window.removeEventListener("pointerup",activate);
+   window.removeEventListener("keydown",activate);
+  };
+ },[priorityReady,unlocked]);
+
+ async function toggle(){
+  if(enabled){setEnabled(false);return}
+  const context=await unlock();
+  if(context){
    setEnabled(true);
    if(!hasPending&&!hasReady)play(context);
-  }catch{setError("Sound is unavailable on this device.");}
+  }
  }
+
+ if(priorityReady) return hasReady ? <aside className="order-alert-priority" aria-label="Food ready">
+  <Link href="/staff/orders"><Volume2 size={16}/> {ready} {ready === 1 ? "order" : "orders"} ready for service</Link>
+  {!unlocked && <button type="button" onClick={()=>void unlock()}>Enable alert sound</button>}
+  {error && !unlocked && <small role="status">{error}</small>}
+ </aside> : null;
 
  return <div className="order-alert-control">
   <span role="status">{pending} {label}{ready>0 && ` · ${ready} ready for service`}</span>

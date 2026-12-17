@@ -149,7 +149,6 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
       pending={tickets.filter(ticket=>ticket.stage==="NEW"&&!acceptedHere.includes(ticket.orderId)).length}
       label="awaiting Kitchen acceptance"
       announcement="Incoming order"
-      ready={tickets.filter(ticket=>ticket.stage==="READY").length}
     />
     <nav className="kitchen-filters" aria-label="Kitchen ticket status">{(["ALL", ...stages] as Filter[]).map(stage => <button key={stage} type="button" className={filter === stage ? "active" : ""} aria-pressed={filter === stage} onClick={() => { setFilter(stage); setTicketPage(0); setSelectedId(""); setCollectionNote(""); }}>{stage === "ALL" ? "All tickets" : labels[stage]} <b>{stage === "ALL" ? tickets.length : tickets.filter(ticket => ticket.stage === stage).length}</b></button>)}</nav>
     {differences > 0 && <p className="kitchen-differences">{differences} issued {differences === 1 ? "ticket has" : "tickets have"} a quantity difference.</p>}
