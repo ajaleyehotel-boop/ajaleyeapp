@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { CarWashPortal } from "@/components/CarWashPortal";
+import { PortalIdleSession } from "@/components/PortalIdleSession";
 import { authorizationStatus } from "@/lib/authorization";
 import { carWashAccess } from "@/lib/car-wash-access";
 import { getCarWashData, type CarWashData } from "@/lib/car-wash-data";
@@ -18,5 +19,6 @@ export async function CarWashPage({ portal, showHandover }: { portal: Portal; sh
     if (authorizationStatus(error)) redirect(portal === "staff" ? "/car-wash/login" : `/${portal}/login`);
     data = null;
   }
-  return <CarWashPortal showHandover={showHandover} portal={portal} initial={data} cacheScope={cacheScope} canManageStock={canManageStock}/>;
+  const register = <CarWashPortal showHandover={showHandover} portal={portal} initial={data} cacheScope={cacheScope} canManageStock={canManageStock}/>;
+  return portal === "staff" ? <PortalIdleSession portal="car-wash">{register}</PortalIdleSession> : register;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { PortalIdleSession } from "@/components/PortalIdleSession";
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
@@ -23,7 +24,7 @@ export function KitchenShell({ context, children, title = "Kitchen Board", descr
     { href: "/kitchen/history", label: "History", icon: History },
     { href: "/kitchen/pin-reset", label: "Reset Staff PIN", icon: KeyRound },
   ];
-  return <div className="kitchen-app-shell">
+  return <PortalIdleSession portal="kitchen"><div className="kitchen-app-shell">
     <aside className="kitchen-app-sidebar">
       <Image src="/ajaleye/brand/wordmark-dark.webp" alt="Ajaleye Hotel · Bar · Lounge" width={190} height={56} priority/>
       <div className="kitchen-app-title"><ChefHat/><span><b>Kitchen Station</b><small>Independent production record</small></span></div>
@@ -40,5 +41,5 @@ export function KitchenShell({ context, children, title = "Kitchen Board", descr
       <main className="kitchen-app-content">{children}</main>
     </section>
     {locked && <div className="kitchen-app-lock" role="dialog" aria-modal="true" aria-label="Lock Kitchen Station"><LockKeyhole/><h2>Lock Kitchen Station?</h2><p>The station session will end. Unsaved form entries stay on this screen only until it closes.</p><div><button onClick={() => setLocked(false)}>Cancel</button><form action={kitchenLogout}><button className="confirm">Lock &amp; Sign Out</button></form></div></div>}
-  </div>;
+  </div></PortalIdleSession>;
 }

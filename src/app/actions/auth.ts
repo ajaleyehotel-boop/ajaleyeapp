@@ -56,6 +56,11 @@ export async function kitchenLogin(_: LoginState, formData: FormData): Promise<L
 }
 export async function kitchenLogout() { await portalAuth.kitchen.signOut({ redirectTo: "/kitchen/login" }); }
 
+export async function endIdlePortalSession(portal: unknown) {
+  const validPortal = z.enum(["owner", "manager", "staff", "kitchen", "car-wash"]).parse(portal);
+  await portalAuth[validPortal === "car-wash" ? "staff" : validPortal].signOut({ redirect: false });
+}
+
 const signupSchema = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().toLowerCase().email() });
 export async function signup(_: LoginState, formData: FormData): Promise<LoginState> {
   const parsed = signupSchema.safeParse(Object.fromEntries(formData));
