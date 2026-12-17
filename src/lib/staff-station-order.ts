@@ -12,6 +12,7 @@ export async function stationSubmittedOrder(tx: Prisma.TransactionClient, proper
 
 export async function claimStationOrder(tx: Prisma.TransactionClient, orderId: string, stationUserId: string, employeeId: string) {
   if ((await tx.order.updateMany({
-    where: { id: orderId, staffId: stationUserId }, data: { staffId: employeeId },
+    where: { id: orderId, staffId: stationUserId, currentServiceEmployeeId: null },
+    data: { currentServiceEmployeeId: employeeId },
   })).count !== 1) throw Error("The order was assigned to another employee. Refresh and try again.");
 }

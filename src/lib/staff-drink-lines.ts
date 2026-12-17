@@ -56,6 +56,9 @@ export async function recordDrinkLines(tx: Prisma.TransactionClient, order: Drin
     if (payments.some(payment => payment.status === "PENDING") || paid > totalMinor - refunds.reduce((sum, refund) => sum + refund.amountMinor, 0n)) {
       throw Error("This cancellation affects an existing payment. Ask a manager to review the payment before cancelling.");
     }
+    if (payments.length || refunds.length || order.productionTickets.some(ticket => ticket.status !== "NEW")) {
+      throw Error("Use Edit order to request manager approval for this cancellation.");
+    }
     await tx.orderItem.deleteMany({ where: { orderId: order.id, id: { in: itemIds } } });
     await tx.order.update({ where: { id: order.id }, data: {
       subtotalMinor, discountMinor, serviceChargeMinor, taxMinor, totalMinor,

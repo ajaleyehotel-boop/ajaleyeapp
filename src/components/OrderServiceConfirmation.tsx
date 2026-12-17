@@ -8,13 +8,14 @@ import { MenuQuantity } from "@/components/MenuQuantity";
 import { groupGuestMenu, isExtraProteinCategory } from "@/lib/guest-menu";
 import { StaffServiceVerification } from "@/components/StaffServiceVerification";
 import { money, operation } from "@/components/StaffRedesignUI";
+import type { CorrectionInput } from "@/lib/order-corrections";
 import type { RedesignOrder } from "@/lib/staff-redesign";
 import { canRecordService, drinkServiceStatus, productionServiceLabel } from "@/lib/staff-order-view";
 import "./order-service-confirmation.css";
 
 type Action = "SERVE" | "DRINK_READY" | "ACCEPT_DRINKS" | "CANCEL_DRINK" |
-  "SERVE_ALL_DRINKS" | "CANCEL_ALL_DRINKS" | "CANCEL";
-type Selection = { action: Action; label: string; itemId?: string; text?: string };
+  "SERVE_ALL_DRINKS" | "CANCEL_ALL_DRINKS" | "CANCEL" | "EDIT_ORDER";
+type Selection = { action: Action; label: string; itemId?: string; text?: string; correction?: CorrectionInput };
 type MenuItem = { id: string; name: string; category: string; priceMinor: number; productionClass: "FOOD" | "DRINK" };
 
 export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
@@ -28,7 +29,8 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
   useEffect(() => {
     if (open) confirmation.current?.scrollIntoView?.({ block: "start" });
   }, [open]);
-  const [editing, setEditing] = useState<"add" | "cancel" | null>(null);
+  const [editing, setEditing] = useState<"add" | "cancel" | "edit" | null>(null);
+  const [editItem, setEditItem] = useState("");
   const [products, setProducts] = useState<MenuItem[] | null>(null);
   const [menuTab, setMenuTab] = useState<"FOOD" | "DRINK">("FOOD");
   const [menuSearch, setMenuSearch] = useState("");
@@ -54,8 +56,8 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
     setMessage("");
   }
 
-  async function showMenu() {
-    setEditing(editing === "add" ? null : "add");
+  async function showMenu(mode: "add" | "edit" = "add") {
+    setEditing(editing === mode ? null : mode);
     setMessage("");
     setOpen(null);
     if (products !== null) return;
@@ -118,6 +120,8 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       {serviceAllowed && <button type="button" className="r7-gold" disabled={busy} onClick={() => select("SERVE", "Confirm food served")}>Confirm food served</button>}
       {finishPaidDrinks && <button type="button" className="r7-gold" disabled={busy} onClick={() => select("DRINK_READY", "Complete paid order")}>Complete paid order</button>}
       {active && <button type="button" disabled={busy} onClick={() => void showMenu()}>Add items</button>}
+      {order.updatedAt && !["DRAFT","CANCELLED","VOIDED"].includes(order.status) &&
+        <button type="button" disabled={busy} onClick={() => void showMenu("edit")}>Edit order</button>}
       {!["DRAFT", "CANCELLED", "VOIDED", "COMPLETED"].includes(order.status) && !order.cancelRequested &&
         <button type="button" disabled={busy} onClick={() => { setOpen(null); setEditing(editing === "cancel" ? null : "cancel"); }}>Cancel order</button>}
     </div>
@@ -140,6 +144,30 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       </nav>}
       <ExtraProteinServings products={extras} quantity={() => 0} onAdd={(product, count) => void addMenuItem(product, count)} disabled={busy}/>
     </section> : !message && <p>Loading menu…</p>)}
+    {editing === "edit" && order.updatedAt && <form className="drink-service-actions" onSubmit={event => {
+      event.preventDefault();
+      const fields = new FormData(event.currentTarget);
+      const text = String(fields.get("reason") ?? "").trim();
+      if (text.length < 5 || !order.updatedAt) return;
+      setOpen({ action:"EDIT_ORDER", label:"Verify order correction", text, correction:{
+        updatedAt: order.updatedAt, note: String(fields.get("note") ?? ""),
+        ...(editItem ? { itemId:editItem, quantity:Number(fields.get("quantity")), productId:String(fields.get("replacement") || "") || undefined } : {}),
+      } });
+    }}>
+      <label>Item to correct <select value={editItem} onChange={event => setEditItem(event.target.value)}>
+        <option value="">Update the order note only</option>
+        {order.items.map(item => <option key={item.id} value={item.id}>{item.quantity} × {item.name}</option>)}
+      </select></label>
+      {editItem && <div key={editItem} className="drink-service-actions">
+        <label>Correct quantity <input name="quantity" type="number" min={0} max={99} required defaultValue={order.items.find(item => item.id === editItem)?.quantity}/></label>
+        <label>Replacement <select name="replacement"><option value="">Keep this item</option>
+          {(products ?? []).filter(product => product.productionClass === (order.items.find(item => item.id === editItem)?.destination === "KITCHEN" ? "FOOD" : "DRINK"))
+            .map(product => <option key={product.id} value={product.id}>{product.name} · {money(product.priceMinor)}</option>)}</select></label>
+      </div>}
+      <label>Order note <input name="note" maxLength={200} defaultValue={order.notes ?? ""}/></label>
+      <label>Reason for correction <input name="reason" required minLength={5} maxLength={500}/></label>
+      <button type="submit" disabled={busy || !!open}>Review correction</button>
+    </form>}
     {editing === "cancel" && <form className="drink-service-actions" onSubmit={event => {
       event.preventDefault();
       const text = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
@@ -159,6 +187,7 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
           setOpen(null);
           setEditing(null);
           setMessage(result.orderCompleted ? "Order completed." : open.action === "CANCEL" ? "Cancellation sent for approval."
+            : open.action === "EDIT_ORDER" ? (result.reviewRequired ? "Correction sent to the manager." : "Order correction saved.")
             : open.action === "SERVE_ALL_DRINKS" ? "Remaining drinks marked as served." : "Order updated.");
           startRefresh(() => router.refresh());
         } catch (failure) {

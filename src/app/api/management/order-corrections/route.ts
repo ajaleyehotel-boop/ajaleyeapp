@@ -1,0 +1,108 @@
+import { randomUUID } from "node:crypto";
+import { z } from "zod";
+import { authorizationStatus, requireCashHandoverManager, requireOwnerFinancialAccess } from "@/lib/authorization";
+import { prisma } from "@/lib/prisma";
+import { verifyStaffPinAttempt } from "@/lib/staff-pin-attempt";
+import { fourDigitPin } from "@/lib/staff-pin";
+import { isMoneyReceived } from "@/lib/accounting";
+import { applyCorrection, correctionOrderInclude, prepareCorrection, type OrderCorrection } from "@/lib/order-corrections";
+
+const headers = { "Cache-Control": "private, no-store" };
+const schema = z.object({
+  id: z.uuid(), decision: z.enum(["APPROVE", "REJECT", "REFUND"]), pin: z.string().regex(fourDigitPin),
+  note: z.string().trim().min(5).max(500), receipt: z.string().trim().max(100).optional(),
+  amountMinor: z.number().int().positive().safe().optional(),
+});
+
+export async function GET(request: Request) {
+  try {
+    const account = new URL(request.url).searchParams.get("portal") === "owner"
+      ? await requireOwnerFinancialAccess() : await requireCashHandoverManager();
+    const events = await prisma.auditLog.findMany({
+      where: { propertyId: account.propertyId, entityType: "Order", action: { in: ["REQUEST_ORDER_EDIT", "EDIT_ORDER", "REVIEW_ORDER_EDIT"] } },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100,
+      select: { id: true, action: true, status: true, createdAt: true, after: true, user: { select: { name: true } } },
+    });
+    const decisions = new Map(events.filter(event => event.action === "REVIEW_ORDER_EDIT").map(event => {
+      const details = event.after as { requestId?: string; outcome?: string; note?: string; refundReference?: string } | null;
+      return [details?.requestId, { ...details, manager: event.user?.name, at: event.createdAt }];
+    }));
+    const candidates = events.filter(event => event.action !== "REVIEW_ORDER_EDIT").map(event => {
+      const details = event.after as { correction: OrderCorrection; reason: string };
+      return { id: event.id, at: event.createdAt, by: event.user?.name ?? "Staff",
+        correction: details.correction, reason: details.reason,
+        outcome: event.action === "EDIT_ORDER" ? "Applied" : decisions.get(event.id)?.outcome ?? "Pending",
+        decision: decisions.get(event.id) };
+    });
+    return Response.json({ rows: candidates }, { headers });
+  } catch (failure) {
+    return Response.json({ error: "Could not load order corrections." }, { status: authorizationStatus(failure) ?? 500, headers });
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const manager = await requireCashHandoverManager();
+    const parsed = schema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) return Response.json({ error: "Enter a decision, note and manager PIN." }, { status: 400, headers });
+    const input = parsed.data;
+    const proof = await verifyStaffPinAttempt(manager.id, input.pin);
+    if (proof.status !== "VALID") return Response.json({ error: "Manager PIN verification failed." }, { status: proof.status === "LOCKED" ? 429 : 403, headers });
+    const outcome = await prisma.$transaction(async tx => {
+      const propertyId = manager.propertyId;
+      await tx.$queryRaw`SELECT id FROM "AuditLog" WHERE id = ${input.id} AND "propertyId" = ${propertyId} FOR UPDATE`;
+      if (!await tx.user.findFirst({ where: { id: manager.id, active: true, role: "MANAGER", propertyId, transactionPinVersion: proof.pinVersion }, select: { id: true } })) {
+        throw Error("Manager verification changed. Verify again.");
+      }
+      const event = await tx.auditLog.findFirst({ where: { id: input.id, propertyId, action: "REQUEST_ORDER_EDIT", status: "Pending", entityType: "Order" } });
+      if (!event?.entityId || event.userId === manager.id) throw Error("A different manager must review a pending correction.");
+      if (await tx.auditLog.findFirst({ where: { propertyId, action: "REVIEW_ORDER_EDIT", after: { path: ["requestId"], equals: event.id } }, select: { id: true } })) {
+        throw Error("This correction has already been reviewed.");
+      }
+      const pending = event.after as unknown as { correction: OrderCorrection };
+      const order = await tx.order.findFirst({ where: { id: event.entityId, outlet: { propertyId } }, include: correctionOrderInclude });
+      if (!order) throw Error("Order unavailable.");
+      let result = "Rejected";
+      let refundReference: string | undefined;
+      if (input.decision === "APPROVE") {
+        const correction = await prepareCorrection(tx, order, propertyId, pending.correction.change);
+        if (correction.after.totalMinor !== pending.correction.after.totalMinor || correction.after.item !== pending.correction.after.item ||
+          correction.line?.unitMinor !== pending.correction.line?.unitMinor) throw Error("Menu price changed. Ask staff to submit a fresh correction.");
+        if (correction.protectedRecord) result = "Resolution recorded";
+        else {
+          await applyCorrection(tx, order, correction);
+          result = "Approved and applied";
+        }
+      }
+      if (input.decision === "REFUND") {
+        const payment = order.payments.find(row => row.reference === input.receipt && isMoneyReceived(row.method, row.status));
+        const reduction = BigInt(pending.correction.before.totalMinor) - BigInt(pending.correction.after.totalMinor);
+        const amount = BigInt(input.amountMinor ?? 0);
+        const refundable = payment ? payment.amountMinor - payment.refunds.reduce((sum, refund) => sum + refund.amountMinor, 0n) : 0n;
+        if (order.updatedAt.toISOString() !== pending.correction.version || !payment || amount <= 0n || amount > refundable || amount > reduction) {
+          throw Error("The order changed or the refund exceeds the requested reduction or available receipt balance.");
+        }
+        refundReference = `RFD-${randomUUID()}`;
+        await tx.refund.create({ data: { reference: refundReference, orderId: order.id, paymentId: payment.id, amountMinor: amount, reason: input.note } });
+        // Keep the original receipt recognizable and let the linked refund carry the adjustment.
+        await tx.order.update({ where: { id: order.id }, data: { updatedAt: new Date() } });
+        result = "Refund recorded";
+      }
+      await tx.auditLog.create({ data: {
+        propertyId, userId: manager.id, module: "Staff Orders", action: "REVIEW_ORDER_EDIT", status: "Success",
+        entityType: "Order", entityId: order.id, description: `${result}: ${order.reference}`, before: pending.correction.before,
+        after: { requestId: event.id, outcome: result, note: input.note, proposed: pending.correction.after,
+          ...(refundReference ? { refundReference, receipt: input.receipt, amountMinor: input.amountMinor } : {}) },
+      } });
+      return result;
+    }, { isolationLevel: "Serializable" });
+    return Response.json({ outcome }, { headers });
+  } catch (failure) {
+    const reason = failure instanceof Error ? failure.message : "";
+    const messages = ["Manager verification changed. Verify again.", "A different manager must review a pending correction.",
+      "This correction has already been reviewed.", "Order unavailable.", "Menu price changed. Ask staff to submit a fresh correction.",
+      "The order changed. Refresh and review it before saving.", "The order changed or the refund exceeds the requested reduction or available receipt balance."];
+    return Response.json({ error: messages.includes(reason) ? reason : "The correction could not be saved. Refresh and try again." },
+      { status: authorizationStatus(failure) ?? 409, headers });
+  }
+}

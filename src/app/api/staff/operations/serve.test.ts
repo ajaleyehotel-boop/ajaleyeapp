@@ -67,7 +67,7 @@ describe("original staff service confirmation",()=>{
   m.proofUse.mockImplementation(async ({where})=>where.after?.path?.[0]==="stationSubmitted"?{id:"station-order"}:null);
   m.claim.mockResolvedValue({count:1});
   expect((await POST(request())).status).toBe(200);
-  expect(m.claim).toHaveBeenCalledWith({where:{id:"order",staffId:"pos"},data:{staffId:"staff"}});
+  expect(m.claim).toHaveBeenCalledWith({where:{id:"order",staffId:"pos",currentServiceEmployeeId:null},data:{currentServiceEmployeeId:"staff"}});
  });
  it("rejects legacy Kitchen writes at every shared POS",async()=>{const response=await POST(request({action:"ACCEPT"}));expect(response.status).toBe(403);expect(await response.json()).toEqual({error:"Kitchen production is available only in the dedicated Kitchen Station app."});expect(m.actor).not.toHaveBeenCalled();expect(m.audit).not.toHaveBeenCalled()});
  it("rejects serving another staff member's order",async()=>{m.order.mockResolvedValue(order({staffId:"other"}));expect((await POST(request())).status).toBe(400);expect(m.audit).not.toHaveBeenCalled()});

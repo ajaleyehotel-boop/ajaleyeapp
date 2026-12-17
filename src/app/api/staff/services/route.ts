@@ -41,7 +41,8 @@ export async function POST(request:Request){
     if (!stationCanCollect || !await stationSubmittedOrder(tx, c.user.propertyId, order.id, order.staffId)) {
      assertOrderCollector(order.staffId,actor.user.id);
     }
-    await claimStationOrder(tx, order.id, order.staffId, actor.user.id);
+    if (order.currentServiceEmployeeId) assertOrderCollector(order.currentServiceEmployeeId, actor.user.id);
+    else await claimStationOrder(tx, order.id, order.staffId, actor.user.id);
    }
    if(!canCoverServiceLocations(actor.user)&&!actor.user.outlets.some(assignment=>assignment.outletId===order.outletId))throw Error("This order is outside your assigned service area.");
    const orderId = order.id;
