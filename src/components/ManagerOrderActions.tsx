@@ -10,7 +10,7 @@ const actions = ["Assign Staff", "Priority", "Request Explanation", "Review Canc
 type Action = typeof actions[number];
 type Task = { id: string; title: string; status: string; version: number };
 type Staff = { id: string; name: string; outlets: { id: string }[] };
-type RequestRow = { id: string; reason: string; staff: string | null };
+type RequestRow = { id: string; reason: string; staff: string | null; kind: "order" | "item"; item?: string };
 
 export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
   const router = useRouter();
@@ -55,7 +55,8 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
     const fields = new FormData(event.currentTarget);
     const task = tasks.find(row => row.id === fields.get("task"));
     if (!cancellation && !assign && !task) return;
-    if (cancellation && pin.length !== 4) return;
+    const request = requests.find(row => row.id === fields.get("request"));
+    if (cancellation && (!request || pin.length !== 4)) return;
     const body = cancellation ? { id: fields.get("request"), decision: fields.get("decision"), note: fields.get("note"), pin }
       : {
           idempotencyKey: crypto.randomUUID(),
@@ -72,7 +73,9 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
     setPin("");
     setMessage("");
     try {
-      const response = await fetch(cancellation ? "/api/manager/order-cancellations" : "/api/manager/tasks", {
+      const endpoint = !cancellation ? "/api/manager/tasks" : request?.kind === "item"
+        ? "/api/management/order-corrections" : "/api/manager/order-cancellations";
+      const response = await fetch(endpoint, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       const data = await response.json();
@@ -99,7 +102,7 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
       : assign ? "No eligible staff are assigned to this service area." : "Assign a staff follow-up for this order first."}</p>}
     {action && loaded && hasOptions && <form className="manager-task-form" key={action} onSubmit={submit}>
       {cancellation ? <>
-        <label>Cancellation request<select name="request" required>{requests.map(row => <option key={row.id} value={row.id}>{row.staff ?? "Staff"} · {row.reason}</option>)}</select></label>
+        <label>Cancellation request<select name="request" required>{requests.map(row => <option key={row.id} value={row.id}>{row.item ?? (row.kind === "order" ? "Whole order" : "Item removal")} · {row.staff ?? "Staff"} · {row.reason}</option>)}</select></label>
         <label>Decision<select name="decision" defaultValue="" required><option value="" disabled>Select a decision</option><option value="APPROVE">Approve cancellation</option><option value="REJECT">Reject request</option></select></label>
         <label>Decision reason<input name="note" required minLength={5} maxLength={500}/></label>
         <ManualPinKeypad label="Manager PIN" value={pin} onChange={setPin} disabled={busy}/>

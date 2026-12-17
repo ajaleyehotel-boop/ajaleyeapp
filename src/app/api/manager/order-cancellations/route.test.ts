@@ -27,7 +27,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: {
   auditLog: { findMany: db.list },
   $transaction: (run: (tx: unknown) => unknown) => run(transaction),
 } }));
-import { POST } from "./route";
+import { GET, POST } from "./route";
 import { GET as reviewQueue } from "@/app/api/management/order-corrections/route";
 import { recordOrderCancellation } from "@/lib/order-cancellation";
 import type { Prisma } from "@prisma/client";
@@ -70,6 +70,26 @@ it("can reject a pending request without changing the order", async () => {
   expect((await POST(request("REJECT"))).status).toBe(200);
   expect(db.updateOrder).not.toHaveBeenCalled();
   expect(db.updateRequests).toHaveBeenCalledWith(expect.objectContaining({ data: { status: "Rejected" } }));
+});
+
+it("shows both whole-order and existing zero-quantity item requests under Review Cancellation", async () => {
+  db.list.mockResolvedValueOnce([
+    { id: "whole", action: "REQUEST_CANCELLATION", description: "Guest cancelled", user: null },
+    { id: "item", action: "REQUEST_ORDER_EDIT", description: "Correction requested", user: { name: "Server" },
+      after: { reason: "Guest cancelled the dish", correction: { change: { quantity: 0 }, before: { item: "Akara and custard", quantity: 1 } } } },
+  ]);
+  const response = await GET(new Request("http://localhost/api/manager/order-cancellations?orderId=order"));
+  expect(await response.json()).toEqual({ requests: [
+    { id: "whole", kind: "order", reason: "Guest cancelled" },
+    { id: "item", kind: "item", item: "1 × Akara and custard", reason: "Guest cancelled the dish", staff: "Server" },
+  ] });
+  expect(db.list).toHaveBeenCalledWith(expect.objectContaining({ where: {
+    propertyId: "hotel", entityId: "order", entityType: "Order", status: "Pending",
+    OR: [
+      { action: "REQUEST_CANCELLATION" },
+      { action: "REQUEST_ORDER_EDIT", after: { path: ["correction", "change", "quantity"], equals: 0 } },
+    ],
+  } }));
 });
 
 it("shows a submitted prepared order in the manager queue, deduplicates it, and resolves it after approval", async () => {

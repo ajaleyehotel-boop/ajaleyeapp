@@ -84,7 +84,7 @@ export async function POST(request: Request) {
         if (correction.after.totalMinor !== pending.correction.after.totalMinor || correction.after.item !== pending.correction.after.item ||
           correction.line?.unitMinor !== pending.correction.line?.unitMinor) throw Error("Menu price changed. Ask staff to submit a fresh correction.");
         const line = correction.line;
-        const allowFoodCancellation = pending.foodCancellation === true && line?.destination === "KITCHEN" && line.quantity === 0
+        const allowFoodCancellation = line?.destination === "KITCHEN" && line.quantity === 0
           && ["OPEN", "SENT_TO_KITCHEN", "READY"].includes(order.status)
           && !order.debt && !order.payments.length && !order.refunds.length
           && !order.discountMinor && !order.taxMinor && !order.serviceChargeMinor

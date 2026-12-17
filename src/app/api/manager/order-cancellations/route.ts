@@ -21,11 +21,25 @@ export async function GET(request: Request) {
     const orderId = new URL(request.url).searchParams.get("orderId");
     if (!orderId) return Response.json({ error: "Select an order." }, { status: 400, headers });
     const rows = await prisma.auditLog.findMany({
-      where: { ...pending, propertyId: manager.propertyId, entityId: orderId },
-      select: { id: true, description: true, user: { select: { name: true } } },
+      where: {
+        propertyId: manager.propertyId, entityId: orderId, entityType: "Order", status: "Pending",
+        OR: [
+          { action: "REQUEST_CANCELLATION" },
+          { action: "REQUEST_ORDER_EDIT", after: { path: ["correction", "change", "quantity"], equals: 0 } },
+        ],
+      },
+      select: { id: true, action: true, after: true, description: true, user: { select: { name: true } } },
       orderBy: { createdAt: "desc" },
     });
-    return Response.json({ requests: rows.map(row => ({ id: row.id, reason: row.description, staff: row.user?.name })) }, { headers });
+    return Response.json({ requests: rows.map(row => {
+      const details = row.after as { reason?: string; correction?: { before?: { item?: string | null; quantity?: number } } } | null;
+      const item = details?.correction?.before;
+      return {
+        id: row.id, reason: details?.reason ?? row.description, staff: row.user?.name,
+        kind: row.action === "REQUEST_ORDER_EDIT" ? "item" : "order",
+        ...(item?.item ? { item: `${item.quantity} × ${item.item}` } : {}),
+      };
+    }) }, { headers });
   } catch (error) {
     return Response.json({ error: "Could not load cancellation requests." }, { status: authorizationStatus(error) ?? 500, headers });
   }
