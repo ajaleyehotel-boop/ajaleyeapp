@@ -16,6 +16,7 @@ type StockData={
   stock:Stock[];
   movements:{id:string;outletId:string;reference:string;quantity:number;purchaseCostMinor:number|null;countedQuantity:number|null;
     createdAt:string;reason:string|null;editable:boolean;staff:{name:string};inventoryItem:{unit:string;product:{name:string}}}[];
+  defects:{id:string;createdAt:string;manager:string;before:string;quantity:string;deducted:string;unit:string;reference:string;reason:string;product:string;store:string}[];
   discrepancies:{id:string;outletId:string;reference:string;status:string;salesQuantity:number;kitchenQuantity:number;product:{name:string}|null}[];
 };
 const endpoint="/api/management/stock-entry";
@@ -70,7 +71,7 @@ function YieldFields({stock,menu}:{stock:Stock;menu:Product[]}){
   </>;
 }
 
-export function StoreStockEntry(){
+export function StoreStockEntry({ canRecordDefects = false }: { canRecordDefects?: boolean }){
   const router=useRouter();
   const [data,setData]=useState<StockData|null>(null);
   const [outletId,setOutletId]=useState("");
@@ -92,6 +93,7 @@ export function StoreStockEntry(){
   const products=data?.products.filter(item=>bar ? item.productionClass==="DRINK"
     : kitchen ? item.sku.startsWith(ingredientSkuPrefix) && (data?.stock.some(row=>row.outletId===outletId&&row.productId===item.id)??false)
     : !item.sku.startsWith(ingredientSkuPrefix)&&(outlet?.type==="HOTEL"||!item.sku.startsWith("LODGING-")))??[];
+  const entryProducts=direction==="DEFECT"?products.filter(item=>data?.stock.some(row=>row.outletId===outletId&&row.productId===item.id&&row.quantity>0)):products;
   const product=products.find(item=>item.id===productId);
   const stock=data?.stock.filter(item=>item.outletId===outletId)??[];
   const addableProducts=products.filter(item=>!stock.some(row=>row.productId===item.id));
@@ -100,7 +102,7 @@ export function StoreStockEntry(){
   const history=data?.movements??[];
   const correctedPurchase=history.find(item=>item.id===correction?.id);
   const discrepancies=data?.discrepancies.filter(item=>item.outletId===outletId)??[];
-  const quantityLabel=direction==="PURCHASE"&&bar?"Cartons":bar?"Bottles / cans":selectedStock?.unit??"units";
+  const quantityLabel=direction==="DEFECT"?selectedStock?.unit??"stock units":direction==="PURCHASE"&&bar?"Cartons":bar?"Bottles / cans":selectedStock?.unit??"units";
 
   useEffect(()=>{
     let active=true;
@@ -193,7 +195,8 @@ export function StoreStockEntry(){
     const fields=Object.fromEntries(new FormData(form));
     const requestKey=requestId||crypto.randomUUID();
     const entry=pending.current??{...fields,outletId,productId,direction,quantity:Number(fields.quantity),requestId:requestKey,
-      ...(direction==="PURCHASE"?{purchaseCostMinor:Math.round(Number(fields.purchaseCost)*100)}:{})};
+      ...(direction==="PURCHASE"?{purchaseCostMinor:Math.round(Number(fields.purchaseCost)*100)}:{}),
+      ...(direction==="DEFECT"?{expectedUnit:selectedStock?.unit}:{})};
     pending.current=entry;
     setRequestId(requestKey);
     setBusy(true);
@@ -213,7 +216,7 @@ export function StoreStockEntry(){
       form.reset();
       await refresh(result.discrepancy
         ? "Stock count saved. Early stockout flagged for investigation."
-        : `Stock entry saved · ${result.reference}`);
+        : `${direction==="DEFECT"?"Defective stock recorded and deducted":"Stock entry saved"} · ${result.reference}`);
     }catch{
       setMessage("Couldn’t confirm the entry. Retry the same entry to avoid a duplicate.");
     }finally{setBusy(false);}
@@ -245,7 +248,13 @@ export function StoreStockEntry(){
 
   return <section id="store-stock-register" className={`stock-panel ${styles.catalogue}`}>
     <h2>Store Stock Register</h2>
-    <a href="#stock-purchase-history">Edit or delete a stock purchase</a>
+    <a href="#stock-purchase-history">Edit or delete a stock purchase</a>{" · "}
+    <a href="#defective-stock">Defective stock history</a>
+    {canRecordDefects && <div className={styles.toolbar}><button type="button" disabled={busy||!!requestId||!outlet}
+      onClick={()=>{
+        setDirection("DEFECT");setProductId("");setSettings(null);
+        requestAnimationFrame(()=>document.getElementById("store-stock-form")?.scrollIntoView({block:"nearest"}));
+      }}>Record defective stock</button></div>}
     <p>Record purchases and actual counts by store. Bar Services includes all bar stock locations.</p>
     {data&&<div className={styles.toolbar}>
       <label>Store <select value={outletId} disabled={busy||!!requestId} onChange={event=>{
@@ -282,26 +291,27 @@ export function StoreStockEntry(){
         }}/>}
       </div>
     </div>}
-    {outlet&&<form key={`${outletId}:${productId}`} className={styles.editor} onSubmit={save}>
+    {outlet&&<form id="store-stock-form" key={`${outletId}:${productId}`} className={styles.editor} onSubmit={save}>
       <label>{kitchen?"Ingredient":"Product"}<select value={productId} required disabled={busy||!!requestId} onChange={event=>{
         setProductId(event.target.value);setSettings(null);
       }}>
         <option value="" disabled>Choose an item</option>
-        {products.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
+        {entryProducts.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
       </select>{bar&&product&&<small>{selectedStock
         ? `${selectedStock.quantity>0?"In stock":"Out of stock"} · ${selectedStock.quantity} bottles / cans`
         : "Stock not recorded"}</small>}</label>
-      <label>Entry type<select value={direction} disabled={busy||!!requestId} onChange={event=>setDirection(event.target.value)}>
+      <label>Entry type<select value={direction} disabled={busy||!!requestId} onChange={event=>{setDirection(event.target.value);if(event.target.value==="DEFECT"&&!selectedStock?.quantity)setProductId("");}}>
         <option value="PURCHASE">Record purchase</option><option value="COUNT">Record actual count</option>
-        <option value="IN">Other stock in</option><option value="OUT">Other stock out</option>
+        {canRecordDefects&&<option value="DEFECT">Record defective stock</option>}<option value="IN">Other stock in</option><option value="OUT">Other stock out</option>
       </select></label>
-      <label>{direction==="COUNT"?"Actual stock":"Quantity"} ({quantityLabel})<input key={direction} name="quantity" type="number"
-        min={direction==="COUNT"?0:kitchen?0.001:1} max="100000" step={kitchen?0.001:1} required disabled={busy||!!requestId}/>
+      <label>{direction==="COUNT"?"Actual stock":direction==="DEFECT"?"Defective quantity":"Quantity"} ({quantityLabel})<input key={direction} name="quantity" type="number"
+        min={direction==="COUNT"?0:kitchen?0.001:1} max={direction==="DEFECT"?Math.min(selectedStock?.quantity??0,100000):100000} step={kitchen?0.001:1} required disabled={busy||!!requestId}/>
+        {direction==="DEFECT"&&selectedStock&&<small>{selectedStock.quantity} {selectedStock.unit} currently on hand</small>}
         {bar&&product&&direction==="PURCHASE"&&<small>{product.packageSize} bottles or cans per carton.</small>}
       </label>
       {direction==="PURCHASE"&&<label>Total purchase cost (₦)<input name="purchaseCost" type="number" min="0" max="100000000" step="0.01" required disabled={busy||!!requestId}/></label>}
-      <label>{direction==="PURCHASE"?"Supplier or purchase reference":"Reason"}<input name="reason" minLength={2} maxLength={160} required disabled={busy||!!requestId}/></label>
-      <div className={styles.toolbar}><button disabled={busy}>{busy?"Saving…":requestId?"Retry stock entry":"Save stock entry"}</button>
+      <label>{direction==="PURCHASE"?"Supplier or purchase reference":direction==="DEFECT"?"Defect or damage reason":"Reason"}<input name="reason" minLength={2} maxLength={160} required disabled={busy||!!requestId}/></label>
+      <div className={styles.toolbar}><button disabled={busy}>{busy?"Saving…":requestId?"Retry stock entry":direction==="DEFECT"?"Save and deduct defective stock":"Save stock entry"}</button>
         {kitchen&&selectedStock&&<button type="button" disabled={busy||!!requestId} onClick={()=>setSettings("unit")}>Edit stock unit</button>}
         {kitchen&&selectedStock&&<button type="button" disabled={busy||!!requestId} onClick={()=>setSettings("yield")}>Set yield and alert</button>}
       </div>
@@ -331,6 +341,17 @@ export function StoreStockEntry(){
         </tr>)}
       />
     </details>}
+    <section id="defective-stock" className={styles.purchaseHistory}>
+      <h3>Defective stock history</h3>
+      {data?.defects?.length ? <PagedEntries label="Defective stock pages"
+        headings={["Date & time (WAT)","Store","Product","Deducted","Before","After","Reason","Recorded by","Reference"]}
+        entries={data.defects.map(entry=><tr key={entry.id}>
+          <td>{new Date(entry.createdAt).toLocaleString("en-GB",{timeZone:"Africa/Lagos"})}</td>
+          <td>{entry.store}</td><td>{entry.product}</td><td>{entry.deducted} {entry.unit}</td>
+          <td>{entry.before} {entry.unit}</td><td>{entry.quantity} {entry.unit}</td>
+          <td>{entry.reason}</td><td>{entry.manager}</td><td>{entry.reference}</td>
+        </tr>)}/> : <p>No defective stock entries recorded.</p>}
+    </section>
     <section id="stock-purchase-history" className={styles.purchaseHistory}>
       <h3>Recent purchases and counts</h3>
     {correction&&correctedPurchase&&<form className={styles.editor} key={correction.id+correction.mode} onSubmit={event=>void correctPurchase(event,correctedPurchase)}>

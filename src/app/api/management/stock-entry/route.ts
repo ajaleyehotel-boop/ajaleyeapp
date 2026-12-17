@@ -9,11 +9,12 @@ import {prisma} from "@/lib/prisma";
 const decimalQuantity=z.number().min(0).max(100000).refine(n=>new Prisma.Decimal(n).decimalPlaces()<=3);
 const schema=z.object({
   requestId:z.uuid(),outletId:z.string().min(1),productId:z.string().min(1),
-  quantity:decimalQuantity,direction:z.enum(["IN","OUT","PURCHASE","COUNT"]),
+  quantity:decimalQuantity,direction:z.enum(["IN","OUT","PURCHASE","COUNT","DEFECT"]),expectedUnit:z.string().min(1).max(80).optional(),
   reason:z.string().trim().min(2).max(160),
   purchaseCostMinor:z.number().int().nonnegative().max(10_000_000_000).optional(),
 }).refine(entry=>entry.direction==="COUNT"||entry.quantity>0)
-  .refine(entry=>entry.direction!=="PURCHASE"||entry.purchaseCostMinor!==undefined);
+  .refine(entry=>entry.direction!=="PURCHASE"||entry.purchaseCostMinor!==undefined)
+  .refine(entry=>entry.direction!=="DEFECT"||Boolean(entry.expectedUnit));
 const ingredientUnit=z.string().trim().min(1).max(30)
   .refine(value=>!isCartonUnit(value)&&!/[\r\n\t]/.test(value));
 const settingsSchema=z.discriminatedUnion("action",[
@@ -40,7 +41,7 @@ export async function GET(){
     const {propertyId}=await requireManagerOperationalAccess();
     const outlets=sharedInventoryStores(await prisma.outlet.findMany({where:{propertyId},select:outletSelect,orderBy:{id:"asc"}}));
     const storeIds=outlets.map(outlet=>outlet.id);
-    const [products,stock,movements,discrepancies]=await Promise.all([
+    const [products,stock,movements,discrepancies,defects]=await Promise.all([
       prisma.product.findMany({
         where:{propertyId,active:true},select:{id:true,name:true,sku:true,category:true,productionClass:true,packageSize:true},
         orderBy:{name:"asc"},
@@ -61,9 +62,20 @@ export async function GET(){
         select:{id:true,outletId:true,reference:true,status:true,salesQuantity:true,kitchenQuantity:true,product:{select:{name:true}}},
         orderBy:{createdAt:"desc"},take:40,
       }),
+      prisma.auditLog.findMany({
+        where:{propertyId,module:"Inventory",action:"STOCK_DEFECT",entityType:"InventoryItem",status:"Success"},
+        select:{id:true,createdAt:true,before:true,after:true,user:{select:{name:true}}},
+        orderBy:[{createdAt:"desc"},{id:"desc"}],take:100,
+      }),
     ]);
     return respond({
-      outlets,products,stock:stock.map(item=>({...item,quantity:Number(item.quantity),
+      outlets,products,
+      defects:defects.map(event=>({
+        id:event.id,createdAt:event.createdAt,manager:event.user?.name??"Manager",
+        before:(event.before as {quantity:string}|null)?.quantity,
+        ...(event.after as {quantity:string;deducted:string;unit:string;reference:string;reason:string;product:string;store:string}|null),
+      })),
+      stock:stock.map(item=>({...item,quantity:Number(item.quantity),
         portionsPerUnit:item.portionsPerUnit?.toNumber()??null,expectedPortions:Number(item.expectedPortions.floor()),servedPortions:Number(item.servedPortions)})),
       movements:movements.map(({idempotencyKey,recordedUnit,...item})=>({...item,inventoryItem:{...item.inventoryItem,unit:recordedUnit??item.inventoryItem.unit},editable:item.purchaseCostMinor!==null&&idempotencyKey.startsWith(`stock-entry:${propertyId}:`),quantity:Number(item.quantity),countedQuantity:item.countedQuantity?.toNumber()??null,
         purchaseCostMinor:item.purchaseCostMinor===null?null:Number(item.purchaseCostMinor)})),
@@ -79,7 +91,9 @@ export async function POST(request:Request){
     const account=await requireManagerOperationalAccess();
     const parsed=schema.safeParse(await request.json().catch(()=>null));
     if(!parsed.success)return respond({error:"Check the store, quantity, reason and purchase cost."},400);
-    const {outletId,productId,requestId,quantity,direction,reason,purchaseCostMinor}=parsed.data;
+    const {outletId,productId,requestId,quantity,direction,reason,purchaseCostMinor,expectedUnit}=parsed.data;
+    const defect=direction==="DEFECT";
+    if(defect&&account.role!=="MANAGER")return respond({error:"Only a manager can record defective stock."},403);
     const result=await prisma.$transaction(async tx=>{
       const outlets=sharedInventoryStores(await tx.outlet.findMany({where:{propertyId:account.propertyId},select:outletSelect,orderBy:{id:"asc"}}));
       const outlet=outlets.find(item=>item.id===outletId);
@@ -92,22 +106,25 @@ export async function POST(request:Request){
       const sharedBar=outlet.type==="BAR";
       if((ingredient&&outlet.type!=="RESTAURANT")||(product.sku.startsWith("LODGING-")&&outlet.type!=="HOTEL"))return null;
       if((sharedBar&&product.productionClass!=="DRINK")||(!ingredient&&!Number.isInteger(quantity)))return null;
-      const key=`stock-entry:${account.propertyId}:${requestId}`;
+      const key=`${defect?"stock-entry-defect":"stock-entry"}:${account.propertyId}:${requestId}`;
       const prior=await tx.stockMovement.findUnique({where:{idempotencyKey:key},select:{reference:true}});
       if(prior)return prior;
       const where={outletId_productId:{outletId,productId}};
       const current=await tx.inventoryItem.findUnique({where});
       if(ingredient&&(!current||current.archivedAt))return null;
+      if(defect&&(!current||current.archivedAt||current.unit!==expectedUnit))return null;
       const oldQuantity=current?.quantity??new Prisma.Decimal(0);
       const amount=new Prisma.Decimal(quantity).mul(direction==="PURCHASE"&&sharedBar?product.packageSize:1);
-      const delta=direction==="COUNT"?amount.minus(oldQuantity):direction==="OUT"?amount.negated():amount;
+      const delta=direction==="COUNT"?amount.minus(oldQuantity):(direction==="OUT"||defect)?amount.negated():amount;
       const newQuantity=oldQuantity.plus(delta);
       if(newQuantity.lt(0))return null;
-      const yieldUpdate=direction!=="COUNT"||oldQuantity.isZero()?restockedYieldUpdate(current,delta):{};
+      const yieldUpdate=defect&&current?.portionsPerUnit ? {
+        expectedPortions:Prisma.Decimal.max(current.servedPortions,current.expectedPortions.minus(amount.mul(current.portionsPerUnit))),
+      } : direction!=="COUNT"||oldQuantity.isZero()?restockedYieldUpdate(current,delta):{};
       const stock=await tx.inventoryItem.upsert({
         where,
         create:{outletId,productId,quantity:newQuantity,unit:sharedBar?"bottle/can":"unit"},
-        update:{quantity:newQuantity,archivedAt:null,version:{increment:1},...yieldUpdate,...(sharedBar?{unit:"bottle/can"}:{})},
+        update:{quantity:newQuantity,archivedAt:null,version:{increment:1},...yieldUpdate,...(sharedBar&&!defect?{unit:"bottle/can"}:{})},
         select:{id:true},
       });
       const movement=await tx.stockMovement.create({
@@ -117,6 +134,7 @@ export async function POST(request:Request){
           quantity:delta,reason:direction==="PURCHASE"&&sharedBar?`${reason} · ${quantity} carton(s) × ${product.packageSize}`:reason,
           ...(direction==="PURCHASE"?{purchaseCostMinor}:{}),
           ...(direction==="COUNT"?{countedQuantity:amount}:{}),
+          ...(defect?{recordedUnit:current!.unit}:{}),
         },
         select:{reference:true},
       });
@@ -128,9 +146,11 @@ export async function POST(request:Request){
       await tx.auditLog.create({data:{
         propertyId:account.propertyId,userId:account.id,module:"Inventory",action:`STOCK_${direction}`,
         status:"Success",entityType:"InventoryItem",entityId:stock.id,
-        description:`${direction==="PURCHASE"?"Recorded a purchase":direction==="COUNT"?"Recorded a stock count":"Adjusted stock"} for ${product.name}`,
+        description:`${direction==="PURCHASE"?"Recorded a purchase":direction==="COUNT"?"Recorded a stock count":defect?"Recorded defective stock":"Adjusted stock"} for ${product.name}`,
         before:{quantity:oldQuantity.toString()},
-        after:{quantity:newQuantity.toString(),reference:movement.reference,...(direction==="PURCHASE"?{purchaseCostMinor}:{})},
+        after:{quantity:newQuantity.toString(),reference:movement.reference,...(direction==="PURCHASE"?{purchaseCostMinor}:{}),
+          ...(defect?{deducted:amount.toString(),unit:current!.unit,reason,product:product.name,
+            store:outlet.type==="BAR"?"Bar Services":outlet.type==="HOTEL"?"Lodging store":outlet.type==="RESTAURANT"?"Kitchen store":outlet.name}:{})},
       }});
       return {...movement,discrepancy};
     },{isolationLevel:"Serializable"});

@@ -2,11 +2,11 @@ import {Prisma} from "@prisma/client";
 import {beforeEach,describe,expect,it,vi} from "vitest";
 
 const mocks=vi.hoisted(()=>({
-  outlets:vi.fn(),outlet:vi.fn(),findStock:vi.fn(),updateStock:vi.fn(),freezeUnits:vi.fn(),audit:vi.fn(),product:vi.fn(),current:vi.fn(),upsert:vi.fn(),prior:vi.fn(),movement:vi.fn(),flag:vi.fn(),
+  outlets:vi.fn(),outlet:vi.fn(),findStock:vi.fn(),updateStock:vi.fn(),freezeUnits:vi.fn(),audit:vi.fn(),product:vi.fn(),current:vi.fn(),upsert:vi.fn(),prior:vi.fn(),movement:vi.fn(),flag:vi.fn(),access:vi.fn(),
 }));
 vi.mock("server-only",()=>({}));
 vi.mock("@/lib/authorization",()=>({
-  requireManagerOperationalAccess:async()=>({id:"manager",propertyId:"hotel"}),authorizationStatus:()=>null,
+  requireManagerOperationalAccess:mocks.access,authorizationStatus:()=>null,
 }));
 vi.mock("@/lib/ingredient-yields",async importOriginal=>({
   ...await importOriginal<typeof import("@/lib/ingredient-yields")>(),flagEarlyIngredientStockout:mocks.flag,
@@ -28,6 +28,7 @@ const request=(body:Record<string,unknown>)=>new Request("https://hotel.example/
 describe("manual inventory entries",()=>{
   beforeEach(()=>{
     vi.resetAllMocks();
+    mocks.access.mockResolvedValue({id:"manager",propertyId:"hotel",role:"MANAGER"});
     mocks.outlets.mockResolvedValue([
       {id:"kitchen",type:"RESTAURANT",code:"RESTAURANT"},
       {id:"bar",type:"BAR",code:"BAR"},
@@ -35,6 +36,33 @@ describe("manual inventory entries",()=>{
     ]);
     mocks.upsert.mockResolvedValue({id:"stock"});
     mocks.movement.mockResolvedValue({reference:"STK-1"});
+  });
+
+  it("records a defect in the stock unit and deducts it with before and after counts",async()=>{
+    mocks.product.mockResolvedValue({sku:"DRINK-1",name:"Malt",productionClass:"DRINK",packageSize:24});
+    mocks.current.mockResolvedValue({quantity:decimal(20),unit:"bottle/can",archivedAt:null});
+    const body={outletId:"bar",direction:"DEFECT",quantity:3,expectedUnit:"bottle/can",reason:"Bottles damaged"};
+    expect((await POST(request(body))).status).toBe(201);
+    expect(mocks.upsert).toHaveBeenCalledWith(expect.objectContaining({update:expect.objectContaining({quantity:decimal(17)})}));
+    expect(mocks.movement).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({
+      type:"ADJUSTMENT_OUT",quantity:decimal(-3),staffId:"manager",recordedUnit:"bottle/can",
+    })}));
+    expect(mocks.audit).toHaveBeenCalledWith({data:expect.objectContaining({
+      action:"STOCK_DEFECT",before:{quantity:"20"},after:expect.objectContaining({quantity:"17",deducted:"3",reason:"Bottles damaged"}),
+    })});
+    mocks.prior.mockResolvedValue({reference:"STK-1"});
+    expect((await POST(request(body))).status).toBe(201);
+    expect(mocks.movement).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks defect entries by an owner and managers cannot make stock negative",async()=>{
+    const body={outletId:"bar",direction:"DEFECT",quantity:3,expectedUnit:"bottle/can"};
+    mocks.access.mockResolvedValueOnce({id:"owner",propertyId:"hotel",role:"OWNER"});
+    expect((await POST(request(body))).status).toBe(403);
+    mocks.product.mockResolvedValue({sku:"DRINK-1",name:"Malt",productionClass:"DRINK",packageSize:24});
+    mocks.current.mockResolvedValue({quantity:decimal(2),unit:"bottle/can",archivedAt:null});
+    expect((await POST(request(body))).status).toBe(409);
+    expect(mocks.movement).not.toHaveBeenCalled();
   });
 
   it("converts the balance and yield to a custom unit while preserving historical labels",async()=>{
