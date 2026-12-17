@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { requireCashHandoverManager } from "@/lib/authorization";
 import { businessRangeBounds } from "@/lib/date-range";
-import { staffCashReceipts, type CashReceiptDetails } from "@/lib/staff-daily-cash-handover";
+import { cashHandoverReport, type CashHandoverParams } from "@/lib/staff-cash-handover-report";
+import { StaffCashHandoverReport } from "@/components/StaffCashHandoverReport";
 import { prisma } from "@/lib/prisma";
 
 const action = "RECORD_DAILY_CASH_HANDOVER";
@@ -56,21 +57,22 @@ async function recordCash(form: FormData) {
 }
 
 export default async function ManagerCashHandoversPage({ searchParams }: {
-  searchParams: Promise<{ result?: string }>;
+  searchParams: Promise<CashHandoverParams & { result?: string }>;
 }) {
   const manager = await requireCashHandoverManager();
   const now = new Date();
-  const [{ expected, handover, day }, staffReceipts] = await Promise.all([
-    dailyCash(prisma, manager.propertyId, now), staffCashReceipts(prisma, manager.propertyId),
+  const params = await searchParams;
+  const [{ expected, handover, day }, report] = await Promise.all([
+    dailyCash(prisma, manager.propertyId, now), cashHandoverReport(manager.propertyId, params),
   ]);
-  const dayLabel = (value: Date) => value.toLocaleDateString("en-GB", { timeZone: "Africa/Lagos" });
-  const timeLabel = (value: Date) => value.toLocaleTimeString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit" });
   const prior = handover?.after as { received?: number; expected?: number; difference?: number } | null;
-  const { result } = await searchParams;
+  const { result } = params;
   const money = (minor: number) => currency.format(minor / 100);
   return <main className="staff-page">
     <header className="staff-heading"><h1>Daily Cash Handover</h1></header>
+    <div className="staff-panel"><StaffCashHandoverReport key={JSON.stringify(report.filter)} report={report}/></div>
     <section className="staff-panel">
+      <h2>Property cash count</h2>
       <p>{now.toLocaleDateString("en-GB", { timeZone: "Africa/Lagos" })} WAT</p>
       <p>Expected cash from sales after cash refunds <strong>{money(expected)}</strong></p>
       {prior && typeof prior.received === "number" && typeof prior.difference === "number" && <>
@@ -86,25 +88,6 @@ export default async function ManagerCashHandoversPage({ searchParams }: {
       {result === "saved" && <p role="status">Cash handover saved.</p>}
       {result === "invalid" && <p role="alert">Enter a valid cash amount.</p>}
       {result === "day-changed" && <p role="alert">The business day changed. Review the current totals before saving.</p>}
-    </section>
-    <section className="staff-panel">
-      <h2>Staff Cash Receipts</h2>
-      <div style={{ overflowX: "auto" }} tabIndex={0} aria-label="Scrollable staff cash receipts">
-        <table style={{ width: "100%", minWidth: 760 }}>
-          <thead><tr>{["Date", "Time (WAT)", "Staff member", "Station", "Received by", "Cash received", "Remaining at handover", "Note"].map(text =>
-            <th key={text} scope="col">{text}</th>)}</tr></thead>
-          <tbody>{staffReceipts.map(row => {
-            const details = row.after as CashReceiptDetails;
-            return <tr key={row.id}>
-              <td>{dayLabel(row.createdAt)}</td><td>{timeLabel(row.createdAt)}</td>
-              <td>{details.employeeName}{details.employeeCode && ` (${details.employeeCode})`}</td>
-              <td>{details.station ?? "—"}</td><td>{details.managerName}</td>
-              <td>{money(details.amountMinor)}</td><td>{money(details.remainingMinor)}</td><td>{details.note ?? "—"}</td>
-            </tr>;
-          })}
-          {!staffReceipts.length && <tr><td colSpan={8}>No staff cash receipts recorded yet.</td></tr>}</tbody>
-        </table>
-      </div>
     </section>
   </main>;
 }

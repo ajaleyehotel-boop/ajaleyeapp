@@ -1,0 +1,12 @@
+.staff-handover-report { min-width: 0; padding: clamp(10px, 2vw, 20px); }
+.staff-handover-report h3 { margin-top: 18px; }
+.staff-handover-filter, .staff-handover-pages { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-block: 12px; }
+.staff-handover-filter label { display: grid; gap: 4px; min-width: 0; }
+.staff-handover-filter :is(input, select, button), .staff-handover-pages button { min-height: 44px; }
+.staff-handover-pages { justify-content: center; align-items: center; }
+.staff-handover-scroll { overflow-x: auto; max-width: 100%; }
+.staff-handover-scroll table { width: 100%; min-width: 400px; border-collapse: collapse; }
+.staff-handover-history table { min-width: 820px; }
+.staff-handover-scroll :is(th, td) { padding: 10px 12px; text-align: left; border-bottom: 1px solid #46616b; }
+.staff-handover-scroll td:last-child { overflow-wrap: anywhere; }
+.staff-handover-scroll tfoot td { font-weight: 700; }
