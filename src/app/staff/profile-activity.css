@@ -1,0 +1,9 @@
+.profile-activity-scroll table { min-width: 680px; }
+.profile-activity-scroll :is(th, td) { padding: 10px 12px; vertical-align: top; }
+.profile-activity-scroll td:not(:nth-child(3)) { white-space: nowrap; }
+.profile-activity-scroll td:nth-child(3) { min-width: 180px; }
+.profile-activity-pager {
+  display: flex; justify-content: center; align-items: center; gap: 12px; padding: 10px;
+  touch-action: pan-y;
+}
+.profile-activity-pager button { min-height: 44px; }
