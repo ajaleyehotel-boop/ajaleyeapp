@@ -58,7 +58,7 @@ describe("dedicated Kitchen board projection", () => {
         order: { is: {
           outlet: { propertyId: "hotel-1" },
           status: { notIn: ["CANCELLED", "VOIDED"] },
-          items: { some: { destination: "KITCHEN" } },
+          items: { some: { destination: "KITCHEN", quantity: { gt: 0 } } },
         } },
       }),
     }));

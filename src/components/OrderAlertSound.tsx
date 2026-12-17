@@ -10,15 +10,46 @@ const repeatMs=5000;
 const alertGain=.28;
 const priorityGain=.75;
 
-type AlertProps = { pending: number; label: string; announcement?: string; ready?: number; priorityReady?: boolean; priorityPending?: boolean; pendingKey?: string };
+type AlertProps = { pending: number; label: string; announcement?: string; announcementAudio?: string;
+ ready?: number; priorityReady?: boolean; priorityPending?: boolean; pendingKey?: string };
 
-export function OrderAlertSound({pending,label,announcement,ready=0,priorityReady=false,priorityPending=false,pendingKey}:AlertProps){
+export function OrderAlertSound({pending,label,announcement,announcementAudio,ready=0,priorityReady=false,priorityPending=false,pendingKey}:AlertProps){
  const audio=useRef<AudioContext|null>(null);
  const[enabled,setEnabled]=useState(false);
  const[unlocked,setUnlocked]=useState(false);
  const[error,setError]=useState("");
+ const[recording,setRecording]=useState<{url:string;buffer:AudioBuffer|null}>();
+ const clip=recording?.url===announcementAudio?recording?.buffer:undefined;
 
  useEffect(()=>()=>{if(audio.current){void audio.current.close();audio.current=null;}},[]);
+
+ useEffect(()=>{
+  const context=audio.current;
+  if(!unlocked||!announcementAudio||!context)return;
+  let disposed=false;
+  const controller=new AbortController();
+  const timeout=window.setTimeout(()=>{
+   controller.abort();
+   if(!disposed)setRecording({url:announcementAudio,buffer:null});
+  },3000);
+  void (async()=>{
+   try{
+    const response=await fetch(announcementAudio,{signal:controller.signal});
+    if(!response.ok)throw Error("Announcement unavailable");
+    const buffer=await context.decodeAudioData(await response.arrayBuffer());
+    if(!disposed&&!controller.signal.aborted)setRecording({url:announcementAudio,buffer});
+   }catch{
+    if(!disposed)setRecording({url:announcementAudio,buffer:null});
+   }finally{
+    window.clearTimeout(timeout);
+   }
+  })();
+  return()=>{
+   disposed=true;
+   window.clearTimeout(timeout);
+   controller.abort();
+  };
+ },[unlocked,announcementAudio]);
 
  function play(context:AudioContext, volume=alertGain){
   if(context.state!=="running")return;
@@ -42,18 +73,35 @@ export function OrderAlertSound({pending,label,announcement,ready=0,priorityRead
  const priorityAlert = (priorityReady && hasReady) || (priorityPending && hasPending);
  const shouldPlay = enabled || (priorityAlert && unlocked);
  useEffect(()=>{
-  if(!shouldPlay||(!hasPending&&!hasReady))return;
+  if(!shouldPlay||(!hasPending&&!hasReady)||(hasPending&&announcementAudio&&clip===undefined))return;
   const speech = typeof window.SpeechSynthesisUtterance === "function" ? window.speechSynthesis : undefined;
   const message = [
    hasPending ? announcement : undefined,
    hasReady ? "Food is ready" : undefined,
   ].filter(Boolean).join(". ");
+  let playingClip:AudioBufferSourceNode|null=null;
+  let spoke=false;
   const notify=()=>{
+   const context=audio.current;
+   if(hasPending&&clip&&context?.state==="running"){
+    if(playingClip)return;
+    const source=context.createBufferSource();
+    source.buffer=clip;
+    source.connect(context.destination);
+    playingClip=source;
+    source.onended=()=>{
+     source.disconnect();
+     if(playingClip===source)playingClip=null;
+    };
+    source.start();
+    return;
+   }
    if(audio.current)play(audio.current, priorityAlert ? priorityGain : alertGain);
    if(speech && message && !speech.speaking && !speech.pending){
     const utterance = new SpeechSynthesisUtterance(message);
     utterance.lang = "en-NG";
     utterance.volume = 1;
+    spoke=true;
     speech.speak(utterance);
    }
   };
@@ -61,9 +109,10 @@ export function OrderAlertSound({pending,label,announcement,ready=0,priorityRead
   const interval=window.setInterval(notify,repeatMs);
   return()=>{
    window.clearInterval(interval);
-   if(message) speech?.cancel();
+   if(playingClip){playingClip.stop();playingClip=null;}
+   if(spoke)speech?.cancel();
   };
- },[shouldPlay,hasPending,hasReady,announcement,priorityAlert,pendingKey]);
+ },[shouldPlay,hasPending,hasReady,announcement,announcementAudio,clip,priorityAlert,pendingKey]);
 
  async function unlock(){
   try{

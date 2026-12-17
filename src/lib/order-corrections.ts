@@ -8,8 +8,8 @@ export const correctionInput = z.object({
 }).refine(change => (Boolean(change.itemId) && (change.quantity !== undefined || Boolean(change.productId))) || change.note !== undefined);
 
 export const correctionOrderInclude = {
-  items: { include: { product: { select: { name: true } }, _count: { select: { productionEvents: true, tasks: true, varianceCases: true } } } },
-  productionTickets: { select: { status: true } }, payments: { include: { refunds: true } },
+  items: { where: { quantity: { gt: 0 } }, include: { product: { select: { name: true } }, _count: { select: { productionEvents: true, tasks: true, varianceCases: true } } } },
+  productionTickets: { select: { status: true, department: true } }, payments: { include: { refunds: true } },
   refunds: { select: { id: true } }, debt: { select: { orderId: true } },
 } satisfies Prisma.OrderInclude;
 export type CorrectionOrder = Prisma.OrderGetPayload<{ include: typeof correctionOrderInclude }>;
@@ -55,18 +55,23 @@ export async function prepareCorrection(tx: Prisma.TransactionClient, order: Cor
   };
 }
 
-export async function applyCorrection(tx: Prisma.TransactionClient, order: CorrectionOrder, correction: OrderCorrection) {
+export async function applyCorrection(tx: Prisma.TransactionClient, order: CorrectionOrder, correction: OrderCorrection, preserveCancelledLine = false) {
   const line = correction.line;
   if (line) {
-    await tx.orderItem.delete({ where: { id: line.id } });
+    if (preserveCancelledLine && line.quantity === 0) {
+      await tx.orderItem.update({ where: { id: line.id }, data: { quantity: 0, totalMinor: 0n } });
+    } else await tx.orderItem.delete({ where: { id: line.id } });
     if (line.quantity) await tx.orderItem.create({ data: {
       orderId: order.id, productId: line.productId, quantity: line.quantity, destination: line.destination,
       unitPriceMinor: BigInt(line.unitMinor), totalMinor: BigInt(line.unitMinor) * BigInt(line.quantity),
     } });
   }
   const delta = BigInt(line?.deltaMinor ?? 0);
+  const lastFoodRemoved = line?.destination === "KITCHEN" && line.quantity === 0
+    && !order.items.some(item => item.destination === "KITCHEN" && item.id !== line.id);
   await tx.order.update({ where: { id: order.id }, data: {
     specialRequests: correction.after.note || null,
     subtotalMinor: { increment: delta }, totalMinor: { increment: delta },
+    ...(lastFoodRemoved && ["SENT_TO_KITCHEN", "READY"].includes(order.status) ? { status: "OPEN" } : {}),
   } });
 }

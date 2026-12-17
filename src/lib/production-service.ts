@@ -39,7 +39,7 @@ export async function recordItemProduction(
 ) {
   const ticket = await tx.productionTicket.findFirst({
     where: { orderId: input.orderId, propertyId: actor.propertyId, department: input.department },
-    include: { order: { select: { staffId: true, items: { where: { id: input.itemId }, select: { id: true, productId: true, quantity: true, destination: true } } } } },
+    include: { order: { select: { staffId: true, items: { where: { id: input.itemId, quantity: { gt: 0 } }, select: { id: true, productId: true, quantity: true, destination: true } } } } },
   });
   const item = ticket?.order?.items[0];
   if (!ticket || !item || item.destination !== input.department) throw Error("WRONG_PRODUCTION_DEPARTMENT");
@@ -79,7 +79,7 @@ export async function recordItemIssue(
   if (!Number.isSafeInteger(input.quantity) || input.quantity < 0 || input.quantity > 9999) throw Error("INVALID_ISSUED_QUANTITY");
   const ticket = await tx.productionTicket.findFirst({
     where: { orderId: input.orderId, propertyId: actor.propertyId, department: input.department },
-    include: { order: { select: { staffId: true, items: { where: { id: input.itemId }, select: { id: true, productId: true, quantity: true, destination: true, productionEvents: { select: { type: true, quantity: true } } } } } } },
+    include: { order: { select: { staffId: true, items: { where: { id: input.itemId, quantity: { gt: 0 } }, select: { id: true, productId: true, quantity: true, destination: true, productionEvents: { select: { type: true, quantity: true } } } } } } },
   });
   const item = ticket?.order?.items[0];
   if (!ticket || !item || item.destination !== input.department) throw Error("WRONG_PRODUCTION_DEPARTMENT");
@@ -118,7 +118,7 @@ export async function transitionProductionTicket(
 ) {
   const ticket = await tx.productionTicket.findFirst({
     where: { orderId: input.orderId, propertyId: actor.propertyId, department: input.department },
-    include: { order: { select: { items: { where: { destination: input.department }, select: { id: true, quantity: true, productionEvents: { select: { type: true, quantity: true } } } } } } },
+    include: { order: { select: { items: { where: { destination: input.department, quantity: { gt: 0 } }, select: { id: true, quantity: true, productionEvents: { select: { type: true, quantity: true } } } } } } },
   });
   if (!ticket) throw Error("PRODUCTION_TICKET_NOT_FOUND");
   assertProductionTransition(ticket.status as ProductionStage, input.next);
@@ -180,7 +180,7 @@ export async function completeDrinkProduction(
   actor: ProductionActor,
   input: { operationId: string; orderId: string; department: "INDOOR_BAR" | "LOUNGE" },
 ) {
-  const ticket = await tx.productionTicket.findFirst({ where: { orderId: input.orderId, propertyId: actor.propertyId, department: input.department }, include: { order: { select: { items: { where: { destination: input.department }, select: { id: true, productId: true, quantity: true, productionEvents: { select: { type: true, quantity: true } } } } } } } });
+  const ticket = await tx.productionTicket.findFirst({ where: { orderId: input.orderId, propertyId: actor.propertyId, department: input.department }, include: { order: { select: { items: { where: { destination: input.department, quantity: { gt: 0 } }, select: { id: true, productId: true, quantity: true, productionEvents: { select: { type: true, quantity: true } } } } } } } });
   if (!ticket || !ticket.order?.items.length) throw Error("WRONG_PRODUCTION_DEPARTMENT");
   let status = ticket.status as ProductionStage;
   if (status === "NEW") { await transitionProductionTicket(tx, actor, { operationId: `${input.operationId}:accept`, orderId: input.orderId, department: input.department, next: "ACCEPTED" }); status = "ACCEPTED"; }

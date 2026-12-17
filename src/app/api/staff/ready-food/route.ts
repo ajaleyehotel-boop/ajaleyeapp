@@ -24,6 +24,7 @@ export async function GET() {
       order: { is: {
         ...posOrderVisibility(propertyId, station.point, created.flatMap(row => row.entityId ? [row.entityId] : [])),
         status: { notIn: ["CANCELLED", "VOIDED", "DRAFT"] },
+        items: { some: { destination: "KITCHEN", quantity: { gt: 0 } } },
       } },
     },
     select: { orderId: true },

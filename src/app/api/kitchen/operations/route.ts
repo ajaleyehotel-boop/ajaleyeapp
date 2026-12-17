@@ -6,7 +6,7 @@ import { getKitchenContext } from "@/lib/kitchen-access";
 import { verifyKitchenVerification } from "@/lib/kitchen-verification";
 import { orderBalance } from "@/lib/accounting";
 import { emitOperationalEvent } from "@/lib/operational-events";
-import { cancellationNeedsVerification, recordOrderCancellation } from "@/lib/order-cancellation";
+import { cancellationNeedsVerification, cancellationReasonRequired, recordOrderCancellation } from "@/lib/order-cancellation";
 import { prisma } from "@/lib/prisma";
 import {
   recordItemIssue,
@@ -47,7 +47,6 @@ const schema = z.object({
     return;
   }
   required(input.orderId, "orderId");
-  if (input.action === "CANCEL") required(input.text, "text");
   if (input.action === "ROOM_CASH_PAYMENT") required(input.amountMinor, "amountMinor");
   if (input.action === "PRODUCTION") {
     required(input.itemId, "itemId");
@@ -109,6 +108,7 @@ function safeError(error: unknown) {
     KITCHEN_ACCEPTANCE_REQUIRED: "This action requires a ticket accepted at this Kitchen Station by an active Kitchen employee.",
     "Order unavailable": "This order is unavailable at the Kitchen Station.",
     "Order is closed": "This order has already been closed.",
+    "Choose a food item on this order.": "Choose a food item on this order.",
     [cancellationNeedsVerification]: cancellationNeedsVerification,
   } as Record<string, string>)[code] ?? "The Kitchen action could not be saved. Refresh the board and try again.";
 }
@@ -143,9 +143,9 @@ export async function POST(request: Request) {
       if (input.action === "CANCEL" && !proof) {
         return recordOrderCancellation(transaction, {
           orderId: input.orderId!, propertyId: context.station.propertyId, userId: context.station.id,
-          eventId: input.eventId, reason: input.text!, operationHash: digest,
+          eventId: input.eventId, reason: input.text, operationHash: digest,
           attribution: { stationAccountId: context.station.id, stationId: context.station.staffId, deviceId: input.deviceId },
-          verified: false, kitchen: true,
+          verified: false, kitchen: true, itemId: input.itemId,
         });
       }
       const acceptance = proof ? null : await transaction.productionEvent.findFirst({
@@ -181,7 +181,7 @@ export async function POST(request: Request) {
         ) {
           throw new Error("IDEMPOTENCY_KEY_REUSED");
         }
-        return { ok: true, duplicate: true, ...(input.action === "CANCEL" ? { cancelled: previous.action === "CANCEL_ORDER" } : {}) };
+        return { ok: true, duplicate: true, ...(input.action === "CANCEL" ? { cancelled: previous.action === "CANCEL_ORDER", itemCancelled: previous.action === "CANCEL_FOOD_ITEM", ...(previous.action === "REQUEST_ORDER_EDIT" ? { correctionId: previous.id } : {}) } : {}) };
       }
       if (proof && await transaction.auditLog.findFirst({
         where: {
@@ -208,7 +208,7 @@ export async function POST(request: Request) {
 
       if (input.action === "CANCEL") return recordOrderCancellation(transaction, {
         orderId: input.orderId!, propertyId: actor.propertyId, userId: employee.id,
-        eventId: input.eventId, reason: input.text!, operationHash: digest, attribution, verified: true, kitchen: true,
+        eventId: input.eventId, reason: input.text, operationHash: digest, attribution, verified: true, kitchen: true, itemId: input.itemId,
       });
 
       if (input.action === "ROOM_CASH_PAYMENT" || input.action === "ROOM_DEBT") {
@@ -300,14 +300,14 @@ export async function POST(request: Request) {
         where: {
           id: input.orderId,
           outlet: { propertyId: context.station.propertyId },
-          items: { some: { destination: "KITCHEN" } },
+          items: { some: { destination: "KITCHEN", quantity: { gt: 0 } } },
         },
         select: {
           id: true,
           reference: true,
           staffId: true,
           status: true,
-          items: { select: { id: true, destination: true } },
+          items: { where: { quantity: { gt: 0 } }, select: { id: true, destination: true } },
         },
       });
       if (!order || ["DRAFT", "CANCELLED", "VOIDED"].includes(order.status)) throw new Error("PRODUCTION_TICKET_NOT_FOUND");
@@ -420,6 +420,9 @@ export async function POST(request: Request) {
     }
     return NextResponse.json(result, { headers });
   } catch (error) {
+    if (error instanceof Error && error.message === cancellationReasonRequired) {
+      return NextResponse.json({ error: cancellationReasonRequired, reasonRequired: true }, { status: 400, headers });
+    }
     if (error instanceof Error && error.message === cancellationNeedsVerification) {
       return NextResponse.json({ error: cancellationNeedsVerification, verificationRequired: true }, { status: 403, headers });
     }

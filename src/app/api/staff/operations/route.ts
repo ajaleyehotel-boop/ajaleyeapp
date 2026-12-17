@@ -15,7 +15,7 @@ import {canCoverServiceLocations,terminalRules} from "@/lib/staff-service-rules"
 import { trackServedIngredients } from "@/lib/ingredient-yields";
 import { guestOrderSource } from "@/lib/room-service-routing";
 import { emitOperationalEvent, emitOperationalEvents, operationalAudience } from "@/lib/operational-events";
-import { cancellationNeedsVerification, recordOrderCancellation } from "@/lib/order-cancellation";
+import { cancellationNeedsVerification, cancellationReasonRequired, recordOrderCancellation } from "@/lib/order-cancellation";
 const count=z.number().int().min(0).max(9999);
 const schema=z.object({correction:correctionInput.optional(),eventId:z.string().uuid(),verificationToken:z.string().optional(),deviceId:z.string().optional(),orderId:z.string().optional(),itemId:z.string().optional(),productId:z.string().optional(),action:z.enum(["ACCEPT","PREPARE","READY","COLLECT","PRODUCTION","KITCHEN_ONLY","SERVE","DRINK_READY","ACCEPT_DRINKS","NOTE","CANCEL","CORRECTION","EDIT_ORDER","HANDOVER","ADD_ITEM",...drinkLineActions]),quantity:z.number().int().min(1).max(99).optional(),text:z.string().trim().max(500).optional(),received:count.optional(),prepared:count.optional(),rejected:count.optional(),extras:count.optional(),remakes:count.optional(),waste:count.optional()});
 export async function GET() {
@@ -52,10 +52,10 @@ export async function POST(request:Request){
  const context=c;
  try{const result=await prisma.$transaction(async tx=>{
   const c=context;
-  const operationHash=createHash("sha256").update(JSON.stringify({action:d.action,orderId:d.orderId??null,itemId:d.itemId??null,productId:d.productId??null,text:d.text??null,received:d.received??null,prepared:d.prepared??null,rejected:d.rejected??null,extras:d.extras??null,remakes:d.remakes??null,waste:d.waste??null,...(d.quantity === undefined ? {} : { quantity:d.quantity }),...(d.correction ? { correction:d.correction } : {})})).digest("hex");const previous=await tx.auditLog.findUnique({where:{id:d.eventId}});if(previous){if(previous.userId!==actorUser.id||(previous.after as Record<string,unknown>|null)?.operationHash!==operationHash)throw Error("IDEMPOTENCY_KEY_REUSED");return{ok:true,duplicate:true,...(d.action==="CANCEL"?{cancelled:previous.action==="CANCEL_ORDER"}:{}),...(previous.action==="REQUEST_ORDER_EDIT"?{reviewRequired:true,correctionId:previous.id}:{})}}
+  const operationHash=createHash("sha256").update(JSON.stringify({action:d.action,orderId:d.orderId??null,itemId:d.itemId??null,productId:d.productId??null,text:d.text??null,received:d.received??null,prepared:d.prepared??null,rejected:d.rejected??null,extras:d.extras??null,remakes:d.remakes??null,waste:d.waste??null,...(d.quantity === undefined ? {} : { quantity:d.quantity }),...(d.correction ? { correction:d.correction } : {})})).digest("hex");const previous=await tx.auditLog.findUnique({where:{id:d.eventId}});if(previous){if(previous.userId!==actorUser.id||(previous.after as Record<string,unknown>|null)?.operationHash!==operationHash)throw Error("IDEMPOTENCY_KEY_REUSED");return{ok:true,duplicate:true,...(d.action==="CANCEL"?{cancelled:previous.action==="CANCEL_ORDER",itemCancelled:previous.action==="CANCEL_FOOD_ITEM",...(previous.action==="REQUEST_ORDER_EDIT"?{correctionId:previous.id}:{})}:{}),...(previous.action==="REQUEST_ORDER_EDIT"?{reviewRequired:true,correctionId:previous.id}:{})}}
   if("verificationId" in attribution&&attribution.verificationId&&await tx.auditLog.findFirst({where:{propertyId:c.user.propertyId,after:{path:["verificationId"],equals:String(attribution.verificationId)}}}))throw Error("Verification already used. Verify staff again.");
   const drinkAction = drinkLineActions.find(action => action === d.action);
-  const order=await tx.order.findFirst({where:{id:d.orderId,outlet:{propertyId:c.user.propertyId}},include:{items:{include:{product:{select:{name:true}}}},productionTickets:{select:{department:true,status:true}},outlet:{select:{type:true}}}});if(!order)throw Error("Order unavailable");
+  const order=await tx.order.findFirst({where:{id:d.orderId,outlet:{propertyId:c.user.propertyId}},include:{items:{where:{quantity:{gt:0}},include:{product:{select:{name:true}}}},productionTickets:{select:{department:true,status:true}},outlet:{select:{type:true}}}});if(!order)throw Error("Order unavailable");
   const assignment=actorUser.outlets.find(item=>item.outletId===order.outletId);const terminal=terminalRules[c.user.staffId as keyof typeof terminalRules];
   const serviceType=stationAction||canCoverServiceLocations(actorUser)?order.outlet.type:assignment?.outlet.type;
   const barHandlesGuestDrinks = ["ACCEPT_DRINKS", "SERVE_DRINK", "SERVE_ALL_DRINKS", "CANCEL"].includes(d.action)
@@ -81,10 +81,9 @@ export async function POST(request:Request){
   if(["CANCELLED","VOIDED"].includes(order.status)&&!["NOTE","CORRECTION"].includes(d.action))throw Error("Order is closed");
   if(order.status==="COMPLETED"&&!["NOTE","CORRECTION","SERVE","DRINK_READY","SERVE_DRINK","SERVE_ALL_DRINKS","EDIT_ORDER","CANCEL"].includes(d.action))throw Error("Order is closed");
   if (d.action === "CANCEL") {
-   if (!d.text) throw Error("A cancellation reason is required");
    return recordOrderCancellation(tx, {
     orderId: order.id, propertyId: c.user.propertyId, userId: actorUser.id, eventId: d.eventId,
-    reason: d.text, operationHash, attribution, verified: Boolean(employee),
+    reason: d.text, operationHash, attribution, verified: Boolean(employee), itemId: d.itemId,
    });
   }
   if (mayClaim) await claimStationOrder(tx, order.id, order.staffId, actorUser.id);
@@ -225,8 +224,9 @@ export async function POST(request:Request){
    "Verification already used. Verify staff again.", "Order unavailable", "This order is outside your assignment",
    "Sign in at a service station.", "Open this order at its original or assigned service station.", "Order is closed",
    "Kitchen must record collection before service", "Confirm drinks were served first",
-   "Drinks service is outside your assigned service area", "A cancellation reason is required",
+   "Drinks service is outside your assigned service area", cancellationReasonRequired,
    cancellationNeedsVerification,
+   "Choose a food item on this order.",
    "Enter the reason and requested change", "Enter a note", "Enter a correction and a reason.",
    "The order changed. Refresh and review it before saving.", "This order cannot be edited.", "Choose an item on this order.",
    "Use Cancel order to remove the last item, or choose a positive replacement quantity.", "Choose an available replacement from the same service area.",

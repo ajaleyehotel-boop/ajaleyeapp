@@ -77,7 +77,7 @@ export async function POST(request: Request) {
           orderBy: { createdAt: "desc" }, take: 20,
           select: {
             id:true,reference:true,status:true,totalMinor:true,productionTickets:{select:{status:true,department:true}},
-            items:{select:{destination:true}},
+            items:{where:{quantity:{gt:0}},select:{destination:true}},
             refunds:{select:{amountMinor:true}},
             payments:{select:{method:true,status:true,amountMinor:true,refunds:{select:{amountMinor:true}}}},
           },

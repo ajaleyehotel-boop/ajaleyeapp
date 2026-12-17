@@ -55,7 +55,7 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
       order: { is: {
         outlet: { propertyId },
         status: { notIn: ["CANCELLED", "VOIDED"] },
-        items: { some: { destination: "KITCHEN" } },
+        items: { some: { destination: "KITCHEN", quantity: { gt: 0 } } },
       } },
     },
     select: {
@@ -82,7 +82,7 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
           table: { select: { name: true } },
           reservation: { select: { status: true, actualCheckOutAt: true, room: { select: { number: true } } } },
           items: {
-            where: { destination: "KITCHEN" },
+            where: { destination: "KITCHEN", quantity: { gt: 0 } },
             orderBy: { id: "asc" },
             select: {
               id: true,

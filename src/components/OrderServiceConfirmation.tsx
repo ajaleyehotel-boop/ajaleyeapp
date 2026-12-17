@@ -23,6 +23,7 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
   const [open, setOpen] = useState<Selection | null>(null);
   const [message, setMessage] = useState("");
   const [submittedId, setSubmittedId] = useState<string>();
+  const [cancelReasonRequired, setCancelReasonRequired] = useState(false);
   const [cancelVerificationRequired, setCancelVerificationRequired] = useState(false);
   const [saving, setBusy] = useState(false);
   const [refreshing, startRefresh] = useTransition();
@@ -31,7 +32,7 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
   useEffect(() => {
     if (open) confirmation.current?.scrollIntoView?.({ block: "start" });
   }, [open]);
-  const [editing, setEditing] = useState<"add" | "cancel" | "edit" | null>(null);
+  const [editing, setEditing] = useState<"add" | "edit" | null>(null);
   const [editItem, setEditItem] = useState("");
   const [products, setProducts] = useState<MenuItem[] | null>(null);
   const [menuTab, setMenuTab] = useState<"FOOD" | "DRINK">("FOOD");
@@ -52,8 +53,15 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
   const serviceAllowed = !serviceOnHold && Boolean(food) && canRecordService(order);
   const finishPaidDrinks = !serviceOnHold && !food && order.served && order.paymentStatus === "Paid" && !["DRAFT","CANCELLED","VOIDED","COMPLETED"].includes(order.status);
   const roomService = order.device === "guest-room-service";
-  const serviceRecorded = order.served || drinks.some(item => drinkServiceStatus(order, item) === "Served")
-    || order.history.some(event => ["SERVE_DRINK", "SERVE_ALL_DRINKS", "DRINK_READY"].includes(event.action));
+  const preparationStarted = order.items.some(item => item.destination === "KITCHEN"
+    && ["PREPARING", "READY", "COLLECTED"].includes(item.productionStage));
+
+  function selectCancellation(label: string, itemId?: string) {
+    setEditing(null);
+    setCancelReasonRequired(false);
+    setCancelVerificationRequired(false);
+    select("CANCEL", label, itemId);
+  }
 
   function select(action: Action, label: string, itemId?: string) {
     setOpen({ action, label, itemId });
@@ -100,21 +108,28 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       const result = await operation({ ...selection, orderId: order.id, verificationToken: proof?.token, deviceId: proof?.deviceId });
       setOpen(null);
       setEditing(null);
-      if (selection.action === "EDIT_ORDER") setSubmittedId(result.correctionId);
-      setMessage(result.orderCompleted ? "Order completed." : selection.action === "CANCEL" ? (result.cancelled ? "Order cancelled at the customer’s request." : "Cancellation sent for manager review.")
+      if (result.correctionId) setSubmittedId(result.correctionId);
+      setMessage(result.orderCompleted ? "Order completed." : selection.action === "CANCEL" ? (result.cancelled ? "Order cancelled at the customer’s request."
+        : result.itemCancelled ? "Food item cancelled." : "Cancellation sent for manager review.")
         : selection.action === "EDIT_ORDER" ? "Correction submitted."
         : selection.action === "SERVE_ALL_DRINKS" ? "Remaining drinks marked as served." : "Order updated.");
       startRefresh(() => router.refresh());
     } catch (failure) {
-      if (selection.action === "CANCEL" && !proof) setCancelVerificationRequired(failure instanceof Error && failure.message.startsWith("Service has already been recorded."));
+      if (selection.action === "CANCEL" && !proof) setCancelVerificationRequired(failure instanceof Error && failure.message.startsWith("Kitchen preparation has started."));
+      if (selection.action === "CANCEL" && failure instanceof Error
+        && failure.message === "Enter a cancellation reason for manager review.") {
+        setCancelReasonRequired(true);
+        setOpen({ ...selection, text: undefined });
+      }
       setMessage(failure instanceof Error ? failure.message : "The order could not be updated.");
     } finally {
       setBusy(false);
     }
   }
 
+  const needsReason = open?.action === "CANCEL" && (preparationStarted || cancelReasonRequired) && !open.text;
   const confirmAtStation = open && (open.action === "CANCEL_DRINK" || open.action === "CANCEL_ALL_DRINKS"
-    || (open.action === "CANCEL" && !serviceRecorded && !cancelVerificationRequired)) ? open : null;
+    || (open.action === "CANCEL" && !preparationStarted && !cancelReasonRequired && !cancelVerificationRequired)) ? open : null;
 
   const latestCorrection = submittedId && submittedId !== order.latestCorrection?.id
     ? { id: submittedId, status: "Pending" } : order.latestCorrection;
@@ -139,8 +154,14 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
           return <tr key={item.id}>
             <th scope="row">{item.quantity} × {item.name}</th><td>{money(item.totalMinor)}</td>
             <td>{status}</td>
-            <td>{active && pending.includes(item) ? <button type="button" disabled={busy || !!open} aria-label={`Cancel ${item.name}`}
-              onClick={() => select("CANCEL_DRINK", `Cancel ${item.name}`, item.id)}>Cancel</button> : "—"}</td>
+            <td>{foodItem && !serviceOnHold && !["DRAFT", "CANCELLED", "VOIDED"].includes(order.status)
+              ? <button type="button" disabled={busy || !!open} aria-label={`Cancel ${item.name}`}
+                onClick={() => {
+                  setMessage(""); setCancelVerificationRequired(false);
+                  selectCancellation(`Cancel ${item.name}`, item.id);
+                }}>Cancel</button>
+              : active && pending.includes(item) ? <button type="button" disabled={busy || !!open} aria-label={`Cancel ${item.name}`}
+                onClick={() => select("CANCEL_DRINK", `Cancel ${item.name}`, item.id)}>Cancel</button> : "—"}</td>
           </tr>;
         })}
         </tbody>
@@ -157,7 +178,7 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       {order.updatedAt && !order.awaitingForward && !["DRAFT","CANCELLED","VOIDED"].includes(order.status) &&
         <button type="button" disabled={busy} onClick={() => void showMenu("edit")}>Edit order</button>}
       {!["DRAFT", "CANCELLED", "VOIDED"].includes(order.status) && !order.cancelRequested &&
-        <button type="button" disabled={busy} onClick={() => { setOpen(null); setCancelVerificationRequired(false); setEditing(editing === "cancel" ? null : "cancel"); }}>Cancel order</button>}
+        <button type="button" disabled={busy} onClick={() => selectCancellation("Confirm customer cancellation")}>Cancel order</button>}
     </div>
     {editing === "add" && (products ? <section className="drink-service-menu" aria-label="Add items to order">
       <div className="drink-service-actions">
@@ -210,18 +231,17 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       <label>Reason for correction <input name="reason" required minLength={5} maxLength={500}/></label>
       <button type="submit" disabled={busy || !!open}>{open?.action === "EDIT_ORDER" ? "Reviewing…" : "Review correction"}</button>
     </form>}
-    {editing === "cancel" && <form className="drink-service-actions" onSubmit={event => {
-      event.preventDefault();
-      const text = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
-      if (text) setOpen({ action: "CANCEL", label: "Confirm customer cancellation", text });
-    }}>
-      <label>Cancellation reason <input name="reason" maxLength={500} required/></label>
-      <button type="submit" disabled={busy}>Review cancellation</button>
-    </form>}
     {open && <section ref={confirmation} className="drink-service-confirmation">
       <p>{open.action === "EDIT_ORDER" ? "Verify your staff details to submit this correction." : open.label}</p>
       <button type="button" onClick={() => setOpen(null)} disabled={busy}>Go back</button>
-      {confirmAtStation
+      {needsReason ? <form className="drink-service-actions" onSubmit={event => {
+        event.preventDefault();
+        const text = String(new FormData(event.currentTarget).get("reason") ?? "").trim();
+        if (text) setOpen({ ...open, text });
+      }}>
+        <label>Cancellation reason <input name="reason" maxLength={500} required/></label>
+        <button type="submit" disabled={busy}>Continue to staff verification</button>
+      </form> : confirmAtStation
         ? <button type="button" className="r7-gold" disabled={busy} onClick={() => void saveAction(confirmAtStation)}>Confirm cancellation</button>
         : <StaffServiceVerification key={`${open.action}-${open.itemId ?? ""}`} purpose="ORDER" submitLabel={open.action === "EDIT_ORDER" ? "Verify and send to manager" : "Verify and save"}
           onVerified={proof => saveAction(open, proof)}/>}

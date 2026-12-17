@@ -49,12 +49,12 @@ describe("original staff service confirmation",()=>{
  });
  it("cancels an unstarted unpaid customer order at the signed-in station", async()=>{
   m.context.mockResolvedValue({...await m.context(),allowed:["orders"]});
-  m.order.mockResolvedValue(order({productionTickets:[{status:"ACCEPTED"}],outlet:{type:"HOTEL"},_count:{payments:0,refunds:0}}));
-  const response=await POST(request({action:"CANCEL",text:"Customer changed their mind",verificationToken:undefined}));
+  m.order.mockResolvedValue(order({reference:"ORD-001",items:[{id:"food",destination:"KITCHEN"}],productionTickets:[{department:"KITCHEN",status:"ACCEPTED"}],outlet:{type:"HOTEL"},_count:{payments:0,refunds:0}}));
+  const response=await POST(request({action:"CANCEL",verificationToken:undefined}));
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({cancelled:true});
   expect(m.actor).not.toHaveBeenCalled();
-  expect(m.audit).toHaveBeenCalledWith({data:expect.objectContaining({userId:"pos",action:"CANCEL_ORDER"})});
+  expect(m.audit).toHaveBeenCalledWith({data:expect.objectContaining({userId:"pos",action:"CANCEL_ORDER",after:expect.objectContaining({notifyKitchen:true,orderReference:"ORD-001"})})});
  });
  it("sends a paid customer order to manager review without changing the order", async()=>{
   m.context.mockResolvedValue({...await m.context(),allowed:["orders"]});
@@ -65,13 +65,12 @@ describe("original staff service confirmation",()=>{
   expect(m.update).not.toHaveBeenCalled();
   expect(m.audit).toHaveBeenCalledWith({data:expect.objectContaining({action:"REQUEST_CANCELLATION",status:"Pending"})});
  });
- it("rejects whole-order cancellation without staff verification once service is recorded", async()=>{
+ it("requires staff verification when Kitchen preparation has started", async()=>{
   m.context.mockResolvedValue({...await m.context(),allowed:["orders"]});
-  m.order.mockResolvedValue(order({productionTickets:[],outlet:{type:"HOTEL"}}));
-  m.proofUse.mockResolvedValue({id:"served-event"});
+  m.order.mockResolvedValue(order({items:[{id:"food",destination:"KITCHEN"}],productionTickets:[{department:"KITCHEN",status:"PREPARING"}],outlet:{type:"HOTEL"}}));
   const response=await POST(request({action:"CANCEL",text:"Customer changed their mind",verificationToken:undefined}));
   expect(response.status).toBe(400);
-  expect(await response.json()).toEqual({error:"Service has already been recorded. Verify staff to request cancellation."});
+  expect(await response.json()).toEqual({error:"Kitchen preparation has started. Verify your Staff ID and PIN to request cancellation."});
   expect(m.audit).not.toHaveBeenCalled();
  });
  it("confirms all remaining drink lines with one verification and omits previously served or cancelled lines", async()=>{

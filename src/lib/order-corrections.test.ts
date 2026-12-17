@@ -11,7 +11,7 @@ const order = {
 const change = { itemId:"line",quantity:1,updatedAt:stamp.toISOString() };
 const db = {
   auditLog:{findFirst:vi.fn().mockResolvedValue(null)},
-  orderItem:{delete:vi.fn(),create:vi.fn()},order:{update:vi.fn()},
+  orderItem:{delete:vi.fn(),create:vi.fn(),update:vi.fn()},order:{update:vi.fn()},
 };
 const tx = db as unknown as Parameters<typeof prepareCorrection>[0];
 
@@ -22,10 +22,20 @@ it("prices an early correction from the original price and preserves before and 
   expect(db.orderItem.create).toHaveBeenCalledWith({ data:expect.objectContaining({ quantity:1,unitPriceMinor:50000n }) });
   expect(db.order.update).toHaveBeenCalledWith({ where:{id:"order"}, data:expect.objectContaining({totalMinor:{increment:-50000n}}) });
 });
+
+it("keeps the item linked to Kitchen evidence after an approved cancellation", async () => {
+  const prepared = { ...order, status: "SENT_TO_KITCHEN", productionTickets: [{ status:"PREPARING" }],
+    items: [{ ...order.items[0], destination:"KITCHEN" }, order.items[0]].map((item, index) => ({ ...item, id: index ? "drink" : "line" })) } as CorrectionOrder;
+  const proposal = await prepareCorrection(tx, prepared, "hotel", { ...change, quantity:0 });
+  db.orderItem.delete.mockClear();
+  await applyCorrection(tx, prepared, proposal, true);
+  expect(db.orderItem.delete).not.toHaveBeenCalled();
+  expect(db.orderItem.update).toHaveBeenCalledWith({ where:{id:"line"}, data:{quantity:0,totalMinor:0n} });
+});
 it("protects orders with production history from rewriting and refuses stale edits", async () => {
-  expect(await prepareCorrection(tx, {...order,productionTickets:[{status:"ACCEPTED"}]}, "hotel", change))
+  expect(await prepareCorrection(tx, {...order,productionTickets:[{status:"ACCEPTED",department:"KITCHEN"}]}, "hotel", change))
     .toMatchObject({protectedRecord:false});
-  expect(await prepareCorrection(tx, {...order,productionTickets:[{status:"COLLECTED"}]}, "hotel", change))
+  expect(await prepareCorrection(tx, {...order,productionTickets:[{status:"COLLECTED",department:"KITCHEN"}]}, "hotel", change))
     .toMatchObject({protectedRecord:true});
   await expect(prepareCorrection(tx, order, "hotel", {...change,updatedAt:new Date(0).toISOString()})).rejects.toThrow("order changed");
 });

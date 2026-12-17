@@ -35,9 +35,9 @@ export async function GET(request: Request) {
       return [details?.requestId, { ...details, manager: event.user?.name, at: event.createdAt }];
     }));
     const candidates = events.filter(event => event.action !== "REVIEW_ORDER_EDIT").map(event => {
-      const details = event.after as { correction: OrderCorrection; reason: string };
+      const details = event.after as { correction: OrderCorrection; reason: string; foodCancellation?: boolean };
       return { id: event.id, at: event.createdAt, by: event.user?.name ?? "Staff",
-        correction: details.correction, reason: details.reason,
+        correction: details.correction, reason: details.reason, foodCancellation: details.foodCancellation,
         outcome: event.action === "EDIT_ORDER" ? "Applied" : decisions.get(event.id)?.outcome ?? event.status,
         decision: decisions.get(event.id) };
     });
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
       if (await tx.auditLog.findFirst({ where: { propertyId, action: "REVIEW_ORDER_EDIT", after: { path: ["requestId"], equals: event.id } }, select: { id: true } })) {
         throw Error("This correction has already been reviewed.");
       }
-      const pending = event.after as unknown as { correction: OrderCorrection };
+      const pending = event.after as unknown as { correction: OrderCorrection; foodCancellation?: boolean };
       const order = await tx.order.findFirst({ where: { id: event.entityId, outlet: { propertyId } }, include: correctionOrderInclude });
       if (!order) throw Error("Order unavailable.");
       let result = "Rejected";
@@ -76,9 +76,22 @@ export async function POST(request: Request) {
         const correction = await prepareCorrection(tx, order, propertyId, pending.correction.change);
         if (correction.after.totalMinor !== pending.correction.after.totalMinor || correction.after.item !== pending.correction.after.item ||
           correction.line?.unitMinor !== pending.correction.line?.unitMinor) throw Error("Menu price changed. Ask staff to submit a fresh correction.");
-        if (correction.protectedRecord) result = "Resolution recorded";
+        const line = correction.line;
+        const allowFoodCancellation = pending.foodCancellation === true && line?.destination === "KITCHEN" && line.quantity === 0
+          && ["OPEN", "SENT_TO_KITCHEN", "READY"].includes(order.status)
+          && !order.debt && !order.payments.length && !order.refunds.length
+          && !order.discountMinor && !order.taxMinor && !order.serviceChargeMinor
+          && !order.productionTickets.some(ticket => ticket.department === "KITCHEN" && ticket.status === "COLLECTED")
+          && !await tx.productionEvent.findFirst({
+            where: { propertyId, orderId: order.id, orderItemId: line.id, type: { in: ["ISSUED", "COLLECTED"] } },
+            select: { id: true },
+          })
+          && !await tx.auditLog.findFirst({
+            where: { propertyId, entityType: "Order", entityId: order.id, action: "MARK_SERVED", status: "Success" }, select: { id: true },
+          });
+        if (correction.protectedRecord && !allowFoodCancellation) result = "Resolution recorded";
         else {
-          await applyCorrection(tx, order, correction);
+          await applyCorrection(tx, order, correction, allowFoodCancellation);
           result = "Approved and applied";
         }
       }

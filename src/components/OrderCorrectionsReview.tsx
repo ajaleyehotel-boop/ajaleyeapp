@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ManualPinKeypad } from "@/components/ManualPinKeypad";
 import type { OrderCorrection } from "@/lib/order-corrections";
 
-type Row = { id: string; at: string; by: string; correction: OrderCorrection; reason: string; outcome: string;
+type Row = { id: string; at: string; by: string; correction: OrderCorrection; reason: string; outcome: string; foodCancellation?: boolean;
   decision?: { manager?: string; at: string; note?: string; refundReference?: string } };
 const currency = new Intl.NumberFormat("en-NG", { style:"currency", currency:"NGN" });
 const time = (value: string) => new Date(value).toLocaleString("en-GB", { timeZone:"Africa/Lagos" });
@@ -115,10 +115,12 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
     }} autoComplete="off">
       <h3 tabIndex={-1} ref={reviewHeading}>Reviewing {selectedRow.correction.reference}</h3>
       <p>{selectedRow.reason}</p>
-      {selectedRow.correction.protectedRecord && <p>Approval records the resolution. Any refund should be recorded after the money is returned.</p>}
+      {selectedRow.foodCancellation
+        ? <p>Approval removes an unpaid, unserved food item and keeps its preparation history. Record any refund after returning the money.</p>
+        : selectedRow.correction.protectedRecord && <p>Approval records the resolution. Use Record refund after returning the money.</p>}
       <label>Decision <select required value={decision} onChange={event => setDecision(event.target.value)}>
         <option value="" disabled>Select a decision</option>
-        <option value="APPROVE">{selectedRow.correction.protectedRecord ? "Accept and record resolution" : "Accept and apply correction"}</option><option value="REJECT">Reject</option>
+        <option value="APPROVE">{selectedRow.foodCancellation ? "Approve food cancellation" : selectedRow.correction.protectedRecord ? "Accept and record resolution" : "Accept and apply correction"}</option><option value="REJECT">Reject</option>
         <option value="REFUND">Record refund</option>
       </select></label>
       {decision === "REFUND" && <>

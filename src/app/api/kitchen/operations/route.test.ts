@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   createAudit: vi.fn(),
   findOrder: vi.fn(),
   updateOrder: vi.fn(),
+  deleteOrderItem: vi.fn(),
   createPayment: vi.fn(),
   createDebt: vi.fn(),
   findProductionEvent: vi.fn(),
@@ -77,7 +78,8 @@ describe("Kitchen Station operations", () => {
     mocks.transaction.mockImplementation(async (callback: (transaction: unknown) => unknown) => callback({
       user: { findFirst: mocks.findEmployee },
       auditLog: { findUnique: mocks.findAuditById, findFirst: mocks.findProofUse, create: mocks.createAudit, updateMany: vi.fn() },
-      order: { findFirst: mocks.findOrder, update: mocks.updateOrder },
+      order: { findFirst: mocks.findOrder, findUniqueOrThrow: mocks.findOrder, update: mocks.updateOrder },
+      orderItem: { delete: mocks.deleteOrderItem },
       payment: { create: mocks.createPayment },
       orderDebt: { create: mocks.createDebt },
       productionEvent: { findFirst: mocks.findProductionEvent },
@@ -94,7 +96,7 @@ describe("Kitchen Station operations", () => {
   it("lets the signed-in Kitchen station cancel a lodger's unstarted food order", async () => {
     mocks.findOrder.mockResolvedValue({ ...order, serviceType: "ROOM_SERVICE", productionTickets: [{ status: "NEW" }],
       _count: { payments: 0, refunds: 0 } });
-    const response = await POST(request({ action: "CANCEL", text: "Lodger requested cancellation", verificationToken: undefined }));
+    const response = await POST(request({ action: "CANCEL", itemId: undefined, verificationToken: undefined }));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ cancelled: true });
     expect(mocks.verifyProof).not.toHaveBeenCalled();
@@ -105,15 +107,48 @@ describe("Kitchen Station operations", () => {
   });
 
   it("sends prepared food to manager review and preserves the Kitchen record", async () => {
-    mocks.findOrder.mockResolvedValue({ ...order, serviceType: "ROOM_SERVICE", productionTickets: [{ status: "READY" }],
+    mocks.findOrder.mockResolvedValue({ ...order, serviceType: "ROOM_SERVICE", productionTickets: [{ department: "KITCHEN", status: "READY" }],
       _count: { payments: 0, refunds: 0 } });
-    const response = await POST(request({ action: "CANCEL", text: "Lodger requested cancellation", verificationToken: undefined }));
+    const missingReason = await POST(request({ action: "CANCEL", itemId: undefined, verificationToken: undefined }));
+    expect(await missingReason.json()).toMatchObject({ reasonRequired: true });
+    const missingProof = await POST(request({ action: "CANCEL", itemId: undefined, text: "Lodger requested cancellation", verificationToken: undefined }));
+    expect(missingProof.status).toBe(403);
+    expect(await missingProof.json()).toMatchObject({ verificationRequired: true });
+    expect(mocks.createAudit).not.toHaveBeenCalled();
+
+    const response = await POST(request({ action: "CANCEL", itemId: undefined, text: "Lodger requested cancellation" }));
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ cancelled: false });
     expect(mocks.updateOrder).not.toHaveBeenCalled();
     expect(mocks.createAudit).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({
       action: "REQUEST_CANCELLATION", status: "Pending",
     }) }));
+  });
+
+  it.each(["NEW", "PREPARING"])("routes a food item cancellation correctly at %s", async stage => {
+    mocks.findOrder.mockResolvedValue({
+      ...order, updatedAt: new Date(), totalMinor: 10000n, status: "SENT_TO_KITCHEN",
+      productionTickets: [{ department: "KITCHEN", status: stage }],
+      payments: [], refunds: [], _count: { payments: 0, refunds: 0 },
+      discountMinor: 0n, serviceChargeMinor: 0n, taxMinor: 0n,
+      items: [
+        { id: "food", productId: "rice", destination: "KITCHEN", product: { name: "Rice" }, quantity: 1,
+          totalMinor: 5000n, unitPriceMinor: 5000n, _count: {} },
+        { id: "drink", destination: "INDOOR_BAR" },
+      ],
+    });
+    const response = await POST(request({ action: "CANCEL", itemId: "food", ...(stage === "NEW" ? { verificationToken: undefined } : { text: "Customer cancelled" }) }));
+    expect(response.status).toBe(200);
+    if (stage === "NEW") {
+      expect(await response.json()).toMatchObject({ itemCancelled: true, cancelled: false });
+      expect(mocks.deleteOrderItem).toHaveBeenCalledWith({ where: { id: "food" } });
+      expect(mocks.updateOrder).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: "OPEN" }) }));
+    } else {
+      expect(await response.json()).toMatchObject({ itemCancelled: false, correctionId: eventId });
+      expect(mocks.deleteOrderItem).not.toHaveBeenCalled();
+      expect(mocks.updateOrder).not.toHaveBeenCalled();
+      expect(mocks.createAudit).toHaveBeenCalledWith({ data: expect.objectContaining({ action: "REQUEST_ORDER_EDIT", status: "Pending" }) });
+    }
   });
 
   it("credits a partial room-service cash payment to the verified Kitchen employee", async () => {
@@ -227,14 +262,14 @@ describe("Kitchen Station operations", () => {
       where: {
         id: "order-1",
         outlet: { propertyId: "hotel-1" },
-        items: { some: { destination: "KITCHEN" } },
+        items: { some: { destination: "KITCHEN", quantity: { gt: 0 } } },
       },
       select: {
         id: true,
         reference: true,
         staffId: true,
         status: true,
-        items: { select: { id: true, destination: true } },
+        items: { where: { quantity: { gt: 0 } }, select: { id: true, destination: true } },
       },
     });
     const writes = JSON.stringify(mocks.createAudit.mock.calls);
@@ -251,7 +286,7 @@ describe("Kitchen Station operations", () => {
       where: {
         id: "order-1",
         outlet: { propertyId: "hotel-1" },
-        items: { some: { destination: "KITCHEN" } },
+        items: { some: { destination: "KITCHEN", quantity: { gt: 0 } } },
       },
     }));
     expect(mocks.recordProduction).not.toHaveBeenCalled();

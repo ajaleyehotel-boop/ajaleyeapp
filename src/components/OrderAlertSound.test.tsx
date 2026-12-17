@@ -3,6 +3,38 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { OrderAlertSound } from "./OrderAlertSound";
 
+it("plays the recorded Kitchen announcement and stops it on acceptance", async () => {
+  const start = vi.fn();
+  const stop = vi.fn();
+  const speak = vi.fn();
+  const buffer = {};
+  const decodeAudioData = vi.fn().mockResolvedValue(buffer);
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, arrayBuffer: async () => new ArrayBuffer(4) }));
+  vi.stubGlobal("speechSynthesis", { speak, cancel: vi.fn() });
+  vi.stubGlobal("SpeechSynthesisUtterance", class {});
+  vi.stubGlobal("AudioContext", class {
+    state = "running";
+    close = vi.fn();
+    resume = vi.fn();
+    destination = {};
+    decodeAudioData = decodeAudioData;
+    createBufferSource() { return { connect: vi.fn(), disconnect: vi.fn(), start, stop }; }
+  });
+  const props = { label: "awaiting acceptance", announcement: "Incoming order", announcementAudio:"/incoming-order.wav", priorityPending:true };
+  const view = render(<OrderAlertSound {...props} pending={1}/>);
+  try {
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Enable order alert sound" })); });
+    expect(fetch).toHaveBeenCalledWith("/incoming-order.wav", expect.anything());
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(speak).not.toHaveBeenCalled();
+    view.rerender(<OrderAlertSound {...props} pending={0}/>);
+    expect(stop).toHaveBeenCalledTimes(1);
+  } finally {
+    view.unmount();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("keeps announcing active Kitchen alerts until the corresponding stages change", async () => {
   vi.useFakeTimers();
   const speak = vi.fn();
