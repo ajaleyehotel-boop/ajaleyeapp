@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ArrowRight,Check,ChefHat,ClipboardList,Clock3,CreditCard,Hourglass,MapPin,MessageCircle,Plus,Search,UserRound } from "lucide-react";
 import type { RedesignOrder } from "@/lib/staff-redesign";
-import {drinkServiceStatus,productionServiceLabel} from "@/lib/staff-order-view";
+import {drinkServiceStatus,orderViewStatus,productionServiceLabel} from "@/lib/staff-order-view";
 
 export const money=(n:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0}).format(n/100);
 export const time=(s:string)=>new Date(s).toLocaleTimeString("en-NG",{hour:"2-digit",minute:"2-digit",timeZone:"Africa/Lagos"});
@@ -14,7 +14,10 @@ export function Empty({title="No records yet",detail="New records will appear he
 export function Panel({title,children,action}:{title:string;children:React.ReactNode;action?:React.ReactNode}){return <section className="r7-panel"><header><h2>{title}</h2>{action}</header>{children}</section>}
 export function Badge({children,tone="gold"}:{children:React.ReactNode;tone?:string}){return <span className={`r7-badge ${tone}`}>{children}</span>}
 export function Metric({label,value,detail,icon="orders",tone="gold"}:{label:string;value:string|number;detail?:string;icon?:string;tone?:string}){return <div className={`r7-metric ${tone}`}><span><img src={`/ajaleye/icons/${icon}.svg`} alt=""/></span><div><small>{label}</small><strong>{value}</strong>{detail&&<p>{detail}</p>}</div></div>}
-export function statusOf(o:RedesignOrder){return o.cancelRequested?"Cancellation Requested":o.status==="CANCELLED"||o.status==="VOIDED"?"Cancelled":o.status==="COMPLETED"?"Completed":o.served?"Served":["READY","COLLECTED"].includes(o.stage)||o.status==="READY"?"Ready":o.status==="SENT_TO_KITCHEN"||o.stage==="PREPARING"?"Preparing":"Open"}
+export function statusOf(order:RedesignOrder) {
+ const status=orderViewStatus(order);
+ return status==="Collected"?"Ready":status;
+}
 export async function operation(body:Record<string,unknown>){const response=await fetch("/api/staff/operations",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({eventId:crypto.randomUUID(),...body})});const data=await response.json();if(!response.ok)throw Error(data.error);return data}
 // Existing pages call this hook; the staff shell now owns one cursor poller.
 export function useLiveStaff(){}
@@ -25,7 +28,7 @@ export function OrderDetail({order,service=false,readOnly=false,hideItems=false}
   )}</tr></thead>
   <tbody role="rowgroup">{order.items.map(item=><tr key={item.id} role="row">
     <td className="r7-order-line-name" role="cell"><div className="r7-item">{imageFor(item.name)&&<img src={imageFor(item.name)!} alt=""/>}<span>{item.name}</span></div></td>
-    <td className="r7-order-line-status" role="cell"><Badge tone={item.destination==="KITCHEN"?"green":"purple"}>{serviceLocationLabel(item.destination)}</Badge><small>{item.destination==="KITCHEN"?`${item.prepared} of ${item.quantity} prepared · ${productionServiceLabel({...order,stage:item.productionStage})}`:drinkServiceStatus(order,item)}</small></td>
+    <td className="r7-order-line-status" role="cell"><Badge tone={item.destination==="KITCHEN"?"green":"purple"}>{serviceLocationLabel(item.destination)}</Badge><small>{statusOf(order)==="Cancelled"?"Cancelled":item.destination==="KITCHEN"?`${item.prepared} of ${item.quantity} prepared · ${productionServiceLabel({...order,stage:item.productionStage})}`:drinkServiceStatus(order,item)}</small></td>
     <td className="r7-order-line-amount" role="cell"><span aria-hidden="true">Qty</span>{item.quantity}</td>
     <td className="r7-order-line-amount" role="cell"><span aria-hidden="true">Unit price</span>{money(item.unitPriceMinor)}</td>
     <td className="r7-order-line-amount" role="cell"><span aria-hidden="true">Subtotal</span>{money(item.totalMinor)}</td>

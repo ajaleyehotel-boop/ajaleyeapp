@@ -27,6 +27,7 @@ export function orderViewStatus(order:Summary){
  return order.status==="SENT_TO_KITCHEN"?"Preparing":"Open";
 }
 export function productionServiceLabel(order:Pick<Summary,"stage">&Partial<Pick<Summary,"status">>){
+ if(order.status==="CANCELLED"||order.status==="VOIDED")return "Cancelled";
  if(order.stage==="COLLECTED")return "Collected from Kitchen — ready to serve";
  if(order.stage==="READY"||order.status==="READY")return "Ready in Kitchen — awaiting collection";
  if(order.stage==="PREPARING")return "Kitchen preparing";

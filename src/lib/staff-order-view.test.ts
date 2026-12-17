@@ -20,6 +20,7 @@ describe("Orders register",()=>{
   for(const status of ["CANCELLED","VOIDED"] as const){
    const order={...base,status,cancelRequested:true,paymentStatus:"Paid" as const};
    expect(orderViewStatus(order)).toBe("Cancelled");
+   expect(productionServiceLabel({...order,stage:"PREPARING"})).toBe("Cancelled");
    for(const filter of ["All Orders","Uncompleted","Cancellation Requested","Paid","Unpaid"] as const){
     expect(matchesOrderFilter(order,filter)).toBe(false);
    }
