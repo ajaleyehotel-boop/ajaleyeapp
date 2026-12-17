@@ -128,7 +128,7 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
         <label>Amount already refunded (₦) <input name="amount" type="number" min="0.01" step="0.01" required/></label>
       </>}
       <label>Decision note <input name="note" minLength={5} maxLength={500} required/></label>
-      <ManualPinKeypad label="Manager PIN (6 digits)" digits={6} value={pin} onChange={setPin} disabled={busy}/>
+      <ManualPinKeypad label="Manager PIN" digits={6} value={pin} onChange={setPin} disabled={busy}/>
       <button type="submit" disabled={busy || !decision || pin.length !== 6}>Save decision</button>
       <button type="button" onClick={() => { setSelected(""); setPin(""); }}>Close</button>
     </form>}

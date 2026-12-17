@@ -105,7 +105,7 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
         <label>Cancellation request<select name="request" required>{requests.map(row => <option key={row.id} value={row.id}>{row.item ?? (row.kind === "order" ? "Whole order" : "Item removal")} · {row.staff ?? "Staff"} · {row.reason}</option>)}</select></label>
         <label>Decision<select name="decision" defaultValue="" required><option value="" disabled>Select a decision</option><option value="APPROVE">Approve cancellation</option><option value="REJECT">Reject request</option></select></label>
         <label>Decision reason<input name="note" required minLength={5} maxLength={500}/></label>
-        <ManualPinKeypad label="Manager PIN (6 digits)" digits={6} value={pin} onChange={setPin} disabled={busy}/>
+        <ManualPinKeypad label="Manager PIN" digits={6} value={pin} onChange={setPin} disabled={busy}/>
       </> : assign ? <>
         <label>Employee<select name="employee" defaultValue="" required><option value="" disabled>Select staff</option>{staff.map(person => <option key={person.id} value={person.id}>{person.name}</option>)}</select></label>
         <label>Follow-up<input name="title" required minLength={3} maxLength={160} defaultValue={`Follow up on ${order.reference}`}/></label>
