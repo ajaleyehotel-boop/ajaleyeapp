@@ -6,3 +6,15 @@ html[data-staff-density=comfortable] .r7 .st8 td{padding-top:17px;padding-bottom
 .st8-payment-grid>.r7-panel>header{align-items:stretch;flex-direction:column}.st8-payment-grid>.r7-panel>header .st8-search{max-width:100%;width:100%}
 @media(max-width:760px){.st8 .st8-metrics.seven{grid-template-columns:1fr}.st8 .st8-metrics.seven .r7-metric{flex-direction:row;min-height:59px;padding:8px 12px;gap:12px}.st8 .st8-metrics.seven .r7-metric>div{display:flex;align-items:center;justify-content:space-between;gap:10px;flex:1}.st8 .st8-metrics.seven .r7-metric small{font-size:14px}.st8 .st8-metrics.seven .r7-metric strong{font-size:25px}}
 .staff-task-workspace{margin-top:18px;padding:16px;border:1px solid #344044;border-radius:12px;background:#111719;color:#f1f0eb}.staff-task-workspace>header{display:flex;align-items:center;gap:10px;margin-bottom:12px}.staff-task-workspace>header svg{color:#65c9b7}.staff-task-workspace>header h2,.staff-task-workspace>header p{margin:0}.staff-task-workspace>header p,.staff-task-workspace small{color:#aeb7b9}.staff-task-workspace article{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:9px;padding:12px;border:1px solid #344044;border-radius:9px;background:#161d20}.staff-task-workspace article>div{display:grid;gap:4px}.staff-task-workspace article>span{display:flex;gap:6px;flex-wrap:wrap}.staff-task-workspace article button{padding:7px 9px;border:0;border-radius:7px;background:#65c9b7;color:#081310;font-weight:700}.staff-task-empty{color:#aeb7b9}@media(max-width:700px){.staff-task-workspace article{align-items:flex-start;flex-direction:column}.staff-task-workspace article>span{width:100%}.staff-task-workspace article button{flex:1}}
+
+.st8-payment-verification .r7-verification {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  max-width: 400px;
+  margin-inline: auto;
+}
+.st8-payment-verification .r7-verification > svg { display: none; }
+.st8-payment-verification .r7-verification > .manual-pin { width: 100%; min-width: 0; }
+.st8-payment-verification .r7-verification > button { width: 100%; }

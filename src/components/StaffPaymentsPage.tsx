@@ -27,9 +27,8 @@ export function StaffPaymentsPage({ data, orderId, inline = false }: { data: Rem
   const [method, setMethod] = useState<Outcome>("CASH");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [enteredAmount, setEnteredAmount] = useState<{ orderId: string; balance: number; value: string }>();
-  const [pending, setPending] = useState<{ body: Record<string, unknown>; staffUserId: string; reference: string; form: HTMLFormElement } | null>(null);
+  const [pending, setPending] = useState<{ body: Record<string, unknown>; reference: string; form: HTMLFormElement } | null>(null);
   const queue = data.orders.filter(order => order.balance > 0
-    && (!session.proof || order.staffUserId === session.proof.staff.id)
     && `${order.reference} ${order.location} ${order.staff}`.toLowerCase().includes(query.trim().toLowerCase()));
   const order = selected ? queue.find(item => item.id === selected) : orderId ? queue.find(item => item.id === orderId) : queue[0];
   const requested = data.orders.find(item => item.id === orderId);
@@ -63,15 +62,11 @@ export function StaffPaymentsPage({ data, orderId, inline = false }: { data: Rem
             : { terminalReference: fields.get("terminalReference") }) }),
       };
     session.setMessage("");
-    setPending({ body, staffUserId: order.staffUserId, reference: order.reference, form });
+    setPending({ body, reference: order.reference, form });
   }
 
   async function verifyAndSave(proof: Proof) {
     if (!pending || session.busy) return;
-    if (proof.staff.id !== pending.staffUserId) {
-      session.setMessage("Use the Staff ID and PIN of the employee who took this order.");
-      return;
-    }
     const result = await session.send(pending.body, false, false, proof);
     if (!result) return;
     pending.form.reset();
@@ -88,7 +83,7 @@ export function StaffPaymentsPage({ data, orderId, inline = false }: { data: Rem
   return <div className="st8">
     {!pending && session.message && <p role="status" className="r7-notice">{session.message}</p>}
     {!inline && <div className="st8-title"><h2>Payments</h2>
-      <p>The employee who opened the order verifies with their Staff ID and PIN, then records cash, a bank transfer, a POS card payment, or an unpaid balance.</p>
+      <p>Use your Staff ID and PIN to record payment or an unpaid balance for an order you’re responsible for.</p>
       <div className="st8-actions"><Link href="/staff/orders">Orders &amp; service</Link><Link href="/staff/debtors">Debtors</Link></div>
     </div>}
     <div className={inline ? undefined : "st8-payment-grid"}>
@@ -129,7 +124,7 @@ export function StaffPaymentsPage({ data, orderId, inline = false }: { data: Rem
             <button className="r7-gold" type="submit">{method === "UNPAID" ? "Save as Debtor" : "Record Payment"}</button>
           </form>
         </fieldset>
-      </> : requested && requested.balance <= 0 ? <p role="status" className="st8-muted">Paid in full</p> : <Empty title={orderId ? "Selected order unavailable for checkout" : "Select an order"} detail={requested && session.proof ? "Verify as the employee who took this order." : orderId ? "This order is unavailable in the current checkout queue." : "Choose an outstanding order."}/>}</Panel>
+      </> : requested && requested.balance <= 0 ? <p role="status" className="st8-muted">Paid in full</p> : <Empty title={orderId ? "Selected order unavailable for checkout" : "Select an order"} detail={orderId ? "This order is unavailable in the current checkout queue." : "Choose an outstanding order."}/>}</Panel>
       {(!inline || receipt) && <Panel title="Receipt" action={<button type="button" disabled={!receipt} onClick={() => window.print()}>Print</button>}>
         {receipt ? <article className="st8-receipt"><h3>{receipt.reference}</h3><dl>
           {[["Order",receipt.order],["Attended by",receipt.originalStaff],["Collected by",receipt.cashier],["Recorded at station",receipt.terminal],["Date",stamp(receipt.at)],
@@ -139,7 +134,9 @@ export function StaffPaymentsPage({ data, orderId, inline = false }: { data: Rem
       </Panel>}
     </div>
     {pending && <Modal title={`Confirm ${pending.reference}`} close={() => { if (!session.busy) { setPending(null); session.setMessage(""); } }}>
-      {session.busy ? <p role="status">Saving…</p> : <StaffServiceVerification purpose="PAYMENT" submitLabel="Verify and save" onVerified={proof => { void verifyAndSave(proof); }}/>}
+      <div className="st8-payment-verification">
+        <StaffServiceVerification purpose="PAYMENT" submitLabel="Verify and save" onVerified={verifyAndSave}/>
+      </div>
       {session.message && <p role="alert" className="r7-notice">{session.message}</p>}
     </Modal>}
     {!inline && <><Panel title="Recent Payments"><div className="r7-table-wrap"><table>

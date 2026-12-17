@@ -25,7 +25,7 @@ export function StaffFoodReadyAlert() {
           } else if (response.status === 403) setReady(0);
         }
       } catch {
-        // Retain active alerts until the server confirms that service is complete.
+        // Retain active alerts until the next successful status check.
       } finally {
         if (!controller.signal.aborted) timer = setTimeout(refresh, 5000);
       }

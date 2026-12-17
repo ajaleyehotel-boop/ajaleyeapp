@@ -14,11 +14,19 @@ it("limits ready alerts to the signed-in station and stops for confirmed service
   expect(response.headers.get("cache-control")).toContain("no-store");
   expect(m.tickets).toHaveBeenCalledWith(expect.objectContaining({
     where: expect.objectContaining({
-      propertyId: "hotel", department: "KITCHEN",
-      OR: [{ status: "READY" }, { status: "COLLECTED", order: { is: { serviceType: { not: "ROOM_SERVICE" } } } }],
+      propertyId: "hotel", department: "KITCHEN", status: "READY",
       order: { is: expect.objectContaining({ OR: [{ id: { in: ["created-here"] } }, { intendedPaymentPoint: "RECEPTION" }] }) },
     }),
   }));
+});
+
+it("clears the ready alert after the last kitchen ticket is collected", async () => {
+  m.audits.mockResolvedValue([]);
+  const ticket = { orderId: "walk-in", status: "READY" };
+  m.tickets.mockImplementation(async ({ where }) => where.status === ticket.status ? [ticket] : []);
+  expect(await (await GET()).json()).toEqual({ ready: 1 });
+  ticket.status = "COLLECTED";
+  expect(await (await GET()).json()).toEqual({ ready: 0 });
 });
 
 it("denies ready alerts without a staff station session", async () => {

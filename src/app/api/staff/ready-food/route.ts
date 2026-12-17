@@ -20,11 +20,7 @@ export async function GET() {
   });
   const tickets = await prisma.productionTicket.findMany({
     where: {
-      propertyId, department: "KITCHEN",
-      OR: [
-        { status: "READY" },
-        { status: "COLLECTED", order: { is: { serviceType: { not: "ROOM_SERVICE" } } } },
-      ],
+      propertyId, department: "KITCHEN", status: "READY",
       order: { is: {
         ...posOrderVisibility(propertyId, station.point, created.flatMap(row => row.entityId ? [row.entityId] : [])),
         status: { notIn: ["CANCELLED", "VOIDED", "DRAFT"] },
