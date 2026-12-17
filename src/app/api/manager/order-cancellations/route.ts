@@ -73,6 +73,11 @@ export async function POST(request: Request) {
           throw new Error("This order has payment or service history, or is already closed. Use the correction workflow for adjustments.");
         }
         await tx.order.update({ where: { id: order.id }, data: { status: "CANCELLED" } });
+        await tx.auditLog.updateMany({
+          where: { propertyId, entityType: "Order", entityId: order.id, action: "REQUEST_ORDER_EDIT", status: "Pending",
+            after: { path: ["correction", "change", "quantity"], equals: 0 } },
+          data: { status: "Closed by order cancellation" },
+        });
       }
       const status = approved ? "Approved" : "Rejected";
       const changed = await tx.auditLog.updateMany({

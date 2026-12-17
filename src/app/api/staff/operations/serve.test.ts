@@ -31,6 +31,14 @@ describe("original staff service confirmation",()=>{
  });
 
  it("requires fresh staff credentials on a shared POS",async()=>{expect((await POST(request({verificationToken:undefined}))).status).toBe(403);expect(m.audit).not.toHaveBeenCalled()});
+ it.each(["EDIT_ORDER", "NOTE", "CORRECTION"])("blocks %s on a cancelled order", async action => {
+  m.order.mockResolvedValue(order({status:"CANCELLED"}));
+  const result = await POST(request({action,text:"Attempt to modify a cancelled order"}));
+  expect(result.status).toBe(400);
+  expect(await result.json()).toEqual({error:"Order is closed"});
+  expect(m.audit).not.toHaveBeenCalled();
+  expect(m.update).not.toHaveBeenCalled();
+ });
  it.each(["OPEN","COMPLETED"])("queues removal of a line from a %s order for manager review", async(status)=>{
   const updatedAt = new Date("2026-12-17T20:29:32.127Z");
   const snapshot = order({status,updatedAt,reference:"ORD-1",items:[

@@ -70,7 +70,8 @@ export async function POST(request: Request) {
         throw Error("Manager verification changed. Verify again.");
       }
       const event = await tx.auditLog.findFirst({ where: { id: input.id, propertyId, action: "REQUEST_ORDER_EDIT", status: "Pending", entityType: "Order" } });
-      if (!event?.entityId || event.userId === manager.id) throw Error("A different manager must review a pending correction.");
+      if (!event?.entityId) throw Error("This request is no longer pending.");
+      if (event.userId === manager.id) throw Error("A different manager must review a pending correction.");
       if (await tx.auditLog.findFirst({ where: { propertyId, action: "REVIEW_ORDER_EDIT", after: { path: ["requestId"], equals: event.id } }, select: { id: true } })) {
         throw Error("This correction has already been reviewed.");
       }
@@ -130,7 +131,11 @@ export async function POST(request: Request) {
     return Response.json({ outcome }, { headers });
   } catch (failure) {
     const reason = failure instanceof Error ? failure.message : "";
-    const messages = ["Manager verification changed. Verify again.", "A different manager must review a pending correction.",
+    if (reason.includes("production order item snapshot is immutable")) {
+      return Response.json({ error: "Approval was not saved. The production database needs the food cancellation update." },
+        { status: 409, headers });
+    }
+    const messages = ["This request is no longer pending.","Manager verification changed. Verify again.", "A different manager must review a pending correction.",
       "This correction has already been reviewed.", "Order unavailable.", "Menu price changed. Ask staff to submit a fresh correction.",
       "The order changed. Refresh and review it before saving.", "The order changed or the refund exceeds the requested reduction or available receipt balance."];
     return Response.json({ error: messages.includes(reason) ? reason : "The correction could not be saved. Refresh and try again." },

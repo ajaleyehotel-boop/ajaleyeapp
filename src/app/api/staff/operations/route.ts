@@ -78,7 +78,7 @@ export async function POST(request:Request){
    },select:{id:true}});
    if(!createdHere)throw Error("Open this order at its original or assigned service station.");
   }
-  if(["CANCELLED","VOIDED"].includes(order.status)&&!["NOTE","CORRECTION"].includes(d.action))throw Error("Order is closed");
+  if(["CANCELLED","VOIDED"].includes(order.status))throw Error("Order is closed");
   if(order.status==="COMPLETED"&&!["NOTE","CORRECTION","SERVE","DRINK_READY","SERVE_DRINK","SERVE_ALL_DRINKS","EDIT_ORDER","CANCEL"].includes(d.action))throw Error("Order is closed");
   if (d.action === "CANCEL") {
    return recordOrderCancellation(tx, {

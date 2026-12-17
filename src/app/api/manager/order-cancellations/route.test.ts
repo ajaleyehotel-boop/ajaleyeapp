@@ -118,7 +118,8 @@ it("shows a submitted prepared order in the manager queue, deduplicates it, and 
     if (where.status !== "Pending") return null;
     return events.find(event => event.status === "Pending" && (!where.id || event.id === where.id)) ?? null;
   });
-  db.updateRequests.mockImplementation(async ({ data }) => {
+  db.updateRequests.mockImplementation(async ({ where, data }) => {
+    if (where.action !== "REQUEST_CANCELLATION") return { count: 0 };
     const row = events.find(event => event.status === "Pending");
     if (row) row.status = data.status;
     return { count: Number(Boolean(row)) };
@@ -142,4 +143,7 @@ it("shows a submitted prepared order in the manager queue, deduplicates it, and 
   expect(await (await reviewQueue(queue)).json()).toMatchObject({ rows: [{
     id: "request", wholeCancellation: true, outcome: "Approved", decision: { requestId: "request" },
   }] });
+  expect((await POST(request())).status).toBe(409);
+  expect(db.updateOrder).toHaveBeenCalledTimes(1);
+  expect(events.filter(event => event.action === "REVIEW_CANCELLATION")).toHaveLength(1);
 });

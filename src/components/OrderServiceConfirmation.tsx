@@ -46,7 +46,8 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
   const extras = (products ?? []).filter(item => item.productionClass === "FOOD" && isExtraProteinCategory(item.category));
   const drinks = order.items.filter(item => item.destination !== "KITCHEN");
   const food = order.items.find(item => item.destination === "KITCHEN");
-  const serviceOnHold = order.awaitingForward || order.cancelRequested;
+  const closed = ["CANCELLED", "VOIDED"].includes(order.status);
+  const serviceOnHold = closed || order.awaitingForward || order.cancelRequested;
   const active = !serviceOnHold && !order.served && !["DRAFT", "CANCELLED", "VOIDED", "COMPLETED"].includes(order.status);
   const pending = !serviceOnHold && !order.served && !["DRAFT", "CANCELLED", "VOIDED"].includes(order.status)
     ? drinks.filter(item => drinkServiceStatus(order, item) === "Not served") : [];
@@ -134,8 +135,11 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
   const latestCorrection = submittedId && submittedId !== order.latestCorrection?.id
     ? { id: submittedId, status: "Pending" } : order.latestCorrection;
 
+  const cancellationDecision = order.history.filter(event => event.action === "REVIEW_CANCELLATION").at(-1);
+
   return <div className="order-service-confirmation">
-    {order.cancelRequested && <p role="status">Cancellation · Reviewing</p>}
+    {order.cancelRequested ? <p role="status">Cancellation · Reviewing</p>
+      : cancellationDecision && <p role="status">{cancellationDecision.description}</p>}
     {latestCorrection && <p role="status">{latestCorrection.status === "Pending" ? <>
       Correction awaiting manager review.{" "}
       <a href={`/manager/orders#correction-${latestCorrection.id}`} target="_blank" rel="noopener">Open manager review</a>
@@ -172,12 +176,12 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       {serviceAllowed && <button type="button" className="r7-gold" disabled={busy} onClick={() => select("SERVE", "Confirm food served")}>Confirm food served</button>}
       {finishPaidDrinks && <button type="button" className="r7-gold" disabled={busy} onClick={() => select("DRINK_READY", "Complete paid order")}>Complete paid order</button>}
       {active && <button type="button" disabled={busy} onClick={() => void showMenu()}>Add items</button>}
-      {order.updatedAt && !order.awaitingForward && !["DRAFT","CANCELLED","VOIDED"].includes(order.status) &&
-        <button type="button" disabled={busy} onClick={() => void showMenu("edit")}>Edit order</button>}
+      {order.updatedAt && !order.awaitingForward && order.status !== "DRAFT" &&
+        <button type="button" disabled={busy || serviceOnHold} onClick={() => void showMenu("edit")}>Edit order</button>}
       {!["DRAFT", "CANCELLED", "VOIDED"].includes(order.status) && !order.cancelRequested &&
         <button type="button" disabled={busy} onClick={() => selectCancellation("Confirm customer cancellation")}>Cancel order</button>}
     </div>
-    {editing === "add" && (products ? <section className="drink-service-menu" aria-label="Add items to order">
+    {!serviceOnHold && editing === "add" && (products ? <section className="drink-service-menu" aria-label="Add items to order">
       <div className="drink-service-actions">
         <button type="button" aria-pressed={menuTab === "FOOD"} onClick={() => { setMenuTab("FOOD"); setMenuIndex(0); }}>Food</button>
         <button type="button" aria-pressed={menuTab === "DRINK"} onClick={() => { setMenuTab("DRINK"); setMenuIndex(0); }}>Drinks</button>
@@ -196,7 +200,7 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       </nav>}
       <ExtraProteinServings products={extras} quantity={() => 0} onAdd={(product, count) => void addMenuItem(product, count)} disabled={busy}/>
     </section> : !message && <p>Loading menu…</p>)}
-    {editing === "edit" && order.updatedAt && <form className="drink-service-actions" onSubmit={event => {
+    {!serviceOnHold && editing === "edit" && order.updatedAt && <form className="drink-service-actions" onSubmit={event => {
       event.preventDefault();
       const fields = new FormData(event.currentTarget);
       const text = String(fields.get("reason") ?? "").trim();
@@ -228,7 +232,7 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       <label>Reason for correction <input name="reason" required minLength={5} maxLength={500}/></label>
       <button type="submit" disabled={busy || !!open}>{open?.action === "EDIT_ORDER" ? "Reviewing…" : "Review correction"}</button>
     </form>}
-    {open && <section ref={confirmation} className="drink-service-confirmation">
+    {!closed && open && <section ref={confirmation} className="drink-service-confirmation">
       <p>{open.action === "EDIT_ORDER" ? "Verify your staff details to submit this correction." : open.label}</p>
       <button type="button" onClick={() => setOpen(null)} disabled={busy}>Go back</button>
       {needsReason ? <form className="drink-service-actions" onSubmit={event => {

@@ -22,6 +22,7 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [message, setMessage] = useState("");
+  const closed = ["CANCELLED", "VOIDED"].includes(order.status);
   const cancellation = action === "Review Cancellation";
   const assign = action === "Assign Staff";
 
@@ -51,7 +52,7 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !action) return;
+    if (closed || busy || !action) return;
     const fields = new FormData(event.currentTarget);
     const task = tasks.find(row => row.id === fields.get("task"));
     if (!cancellation && !assign && !task) return;
@@ -79,7 +80,15 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
       });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error);
+      if (!response.ok) {
+        if (cancellation && response.status === 409) {
+          setAction(null);
+          setRequests([]);
+          router.refresh();
+        }
+        throw new Error(data.error);
+      }
+      if (request) setRequests(current => current.filter(row => row.id !== request.id));
       setAction(null);
       setMessage(cancellation ? data.outcome : assign ? "Staff follow-up assigned."
         : action === "Priority" ? "Follow-up priority updated." : "Explanation requested.");
@@ -95,12 +104,12 @@ export function ManagerOrderActions({ order }: { order: ManagerOrder }) {
   return <section className="order-detail-panel supervisor-actions">
     <h3><Settings2/>Supervisor Actions</h3>
     <div className="supervisor-action-row">
-      {actions.map(label => <button key={label} type="button" aria-expanded={action === label} disabled={busy}
+      {actions.map(label => <button key={label} type="button" aria-expanded={!closed && action === label} disabled={busy || closed}
         onClick={() => action === label ? (setAction(null), setMessage("")) : void open(label)}>{label}</button>)}
     </div>
-    {action && loaded && !hasOptions && <p role="status">{cancellation ? "No pending cancellation requests for this order."
+    {!closed && action && loaded && !hasOptions && <p role="status">{cancellation ? "No pending cancellation requests for this order."
       : assign ? "No eligible staff are assigned to this service area." : "Assign a staff follow-up for this order first."}</p>}
-    {action && loaded && hasOptions && <form className="manager-task-form" key={action} onSubmit={submit}>
+    {!closed && action && loaded && hasOptions && <form className="manager-task-form" key={action} onSubmit={submit} autoComplete="off">
       {cancellation ? <>
         <label>Cancellation request<select name="request" required>{requests.map(row => <option key={row.id} value={row.id}>{row.item ?? (row.kind === "order" ? "Whole order" : "Item removal")} · {row.staff ?? "Staff"} · {row.reason}</option>)}</select></label>
         <label>Decision<select name="decision" defaultValue="" required><option value="" disabled>Select a decision</option><option value="APPROVE">Approve cancellation</option><option value="REJECT">Reject request</option></select></label>

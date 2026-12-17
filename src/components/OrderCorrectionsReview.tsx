@@ -108,7 +108,15 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
             ...(decision === "REFUND" ? { receipt:fields.get("receipt"), amountMinor:Math.round(Number(fields.get("amount"))*100) } : {}),
           }) });
         const data = await response.json();
-        if (!response.ok) throw Error(data.error);
+        if (!response.ok) {
+          if (response.status === 409) {
+            setSelected("");
+            await load();
+          }
+          throw Error(data.error);
+        }
+        const outcome = selectedRow.wholeCancellation ? (decision === "APPROVE" ? "Approved" : "Rejected") : data.outcome;
+        setRows(current => current.map(row => row.id === selectedRow.id ? { ...row, outcome } : row));
         setSelected(""); setMessage(data.outcome); await load();
       } catch (error) { setMessage(error instanceof Error ? error.message : "Could not save decision."); }
       finally { setBusy(false); }
