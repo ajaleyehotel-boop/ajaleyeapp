@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { ExtraProteinServings } from "@/components/ExtraProteinServings";
 import { MenuMealChoices } from "@/components/MenuMealChoices";
@@ -12,7 +12,7 @@ import type { RedesignOrder } from "@/lib/staff-redesign";
 import { canRecordService, drinkServiceStatus, productionServiceLabel } from "@/lib/staff-order-view";
 import "./order-service-confirmation.css";
 
-type Action = "SERVE" | "DRINK_READY" | "ACCEPT_DRINKS" | "SERVE_DRINK" | "CANCEL_DRINK" |
+type Action = "SERVE" | "DRINK_READY" | "ACCEPT_DRINKS" | "CANCEL_DRINK" |
   "SERVE_ALL_DRINKS" | "CANCEL_ALL_DRINKS" | "CANCEL";
 type Selection = { action: Action; label: string; itemId?: string; text?: string };
 type MenuItem = { id: string; name: string; category: string; priceMinor: number; productionClass: "FOOD" | "DRINK" };
@@ -21,7 +21,13 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
   const router = useRouter();
   const [open, setOpen] = useState<Selection | null>(null);
   const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [saving, setBusy] = useState(false);
+  const [refreshing, startRefresh] = useTransition();
+  const busy = saving || refreshing;
+  const confirmation = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (open) confirmation.current?.scrollIntoView?.({ block: "start" });
+  }, [open]);
   const [editing, setEditing] = useState<"add" | "cancel" | null>(null);
   const [products, setProducts] = useState<MenuItem[] | null>(null);
   const [menuTab, setMenuTab] = useState<"FOOD" | "DRINK">("FOOD");
@@ -89,28 +95,26 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       <button type="button" disabled={busy} onClick={() => select("ACCEPT_DRINKS", "Accept drinks order")}>Accept Drinks Order</button>}
     {(drinks.length > 0 || cancelledDrinks.length > 0) && <div className="r7-table-wrap drink-service-table">
       <table aria-label="Drinks service">
-        <thead><tr>{["Drink", "Price", "Serve", "Cancel"].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
+        <thead><tr>{["Drink", "Price", "Cancel"].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
         <tbody>{drinks.map(item => {
           const status = drinkServiceStatus(order, item);
           const actionable = pending.includes(item);
           return <tr key={item.id}>
             <th scope="row">{item.quantity} × {item.name}</th><td>{money(item.totalMinor)}</td>
-            <td>{actionable ? <button type="button" disabled={busy} aria-label={`Serve ${item.name}`}
-              onClick={() => select("SERVE_DRINK", `Serve ${item.name}`, item.id)}>Serve</button> : status}</td>
-            <td>{actionable && active ? <button type="button" disabled={busy} aria-label={`Cancel ${item.name}`}
-              onClick={() => select("CANCEL_DRINK", `Cancel ${item.name}`, item.id)}>Cancel</button> : "—"}</td>
+            <td>{actionable && active ? <button type="button" disabled={busy || !!open} aria-label={`Cancel ${item.name}`}
+              onClick={() => select("CANCEL_DRINK", `Cancel ${item.name}`, item.id)}>Cancel</button> : status === "Served" ? "Served" : "—"}</td>
           </tr>;
         })}
         {cancelledDrinks.map(item => <tr key={item.id}>
-          <th scope="row">{item.quantity} × {item.name}</th><td><s>{money(item.totalMinor)}</s></td><td>—</td><td>Cancelled</td>
+          <th scope="row">{item.quantity} × {item.name}</th><td><s>{money(item.totalMinor)}</s></td><td>Cancelled</td>
         </tr>)}</tbody>
-        {pending.length > 0 && <tfoot><tr><th scope="row" colSpan={2}>Unserved drinks</th>
-          <td><button type="button" disabled={busy} onClick={() => select("SERVE_ALL_DRINKS", "Serve all unserved drinks")}>Serve all</button></td>
-          <td>{active && <button type="button" disabled={busy} onClick={() => select("CANCEL_ALL_DRINKS", "Cancel all unserved drinks")}>Cancel all</button>}</td>
-        </tr></tfoot>}
       </table>
     </div>}
     <div className="drink-service-actions">
+      {pending.length > 0 && <button type="button" className="r7-gold" disabled={busy || !!open}
+        onClick={() => select("SERVE_ALL_DRINKS", `Confirm serving ${pending.reduce((sum, item) => sum + item.quantity, 0)} remaining drinks`)}>Serve remaining drinks</button>}
+      {active && pending.length > 0 && <button type="button" disabled={busy || !!open}
+        onClick={() => select("CANCEL_ALL_DRINKS", "Cancel all unserved drinks")}>Cancel all drinks</button>}
       {serviceAllowed && <button type="button" className="r7-gold" disabled={busy} onClick={() => select("SERVE", "Confirm food served")}>Confirm food served</button>}
       {finishPaidDrinks && <button type="button" className="r7-gold" disabled={busy} onClick={() => select("DRINK_READY", "Complete paid order")}>Complete paid order</button>}
       {active && <button type="button" disabled={busy} onClick={() => void showMenu()}>Add items</button>}
@@ -144,7 +148,7 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       <label>Cancellation reason <input name="reason" maxLength={500} required/></label>
       <button type="submit" disabled={busy}>Review cancellation</button>
     </form>}
-    {open && <section>
+    {open && <section ref={confirmation} className="drink-service-confirmation">
       <p>{open.label}</p>
       <button type="button" onClick={() => setOpen(null)} disabled={busy}>Go back</button>
       <StaffServiceVerification key={`${open.action}-${open.itemId ?? ""}`} purpose="ORDER" submitLabel="Verify and save" onVerified={async proof => {
@@ -154,8 +158,9 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
           const result = await operation({ ...open, orderId: order.id, verificationToken: proof.token, deviceId: proof.deviceId });
           setOpen(null);
           setEditing(null);
-          setMessage(result.orderCompleted ? "Order completed." : open.action === "CANCEL" ? "Cancellation sent for approval." : "Order updated.");
-          router.refresh();
+          setMessage(result.orderCompleted ? "Order completed." : open.action === "CANCEL" ? "Cancellation sent for approval."
+            : open.action === "SERVE_ALL_DRINKS" ? "Remaining drinks marked as served." : "Order updated.");
+          startRefresh(() => router.refresh());
         } catch (failure) {
           setMessage(failure instanceof Error ? failure.message : "The order could not be updated.");
         } finally {

@@ -29,6 +29,21 @@ describe("original staff service confirmation",()=>{
  });
 
  it("requires fresh staff credentials on a shared POS",async()=>{expect((await POST(request({verificationToken:undefined}))).status).toBe(403);expect(m.audit).not.toHaveBeenCalled()});
+ it("confirms all remaining drink lines with one verification and omits previously served or cancelled lines", async()=>{
+  m.order.mockResolvedValue(order({productionTickets:[],items:[
+   {id:"served",destination:"INDOOR_BAR"},
+   {id:"juice",destination:"INDOOR_BAR"},
+   {id:"malt",destination:"INDOOR_BAR"},
+  ]}));
+  m.stages.mockResolvedValue([{action:"SERVE_DRINK",after:{itemIds:["served"]}}]);
+  m.payments.mockResolvedValue([{method:"CASH",status:"RECORDED",amountMinor:10000n,refunds:[]}]);
+  const response=await POST(request({action:"SERVE_ALL_DRINKS"}));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({orderCompleted:true});
+  expect(m.actor).toHaveBeenCalledTimes(1);
+  expect(m.audit).toHaveBeenCalledWith({data:expect.objectContaining({action:"SERVE_ALL_DRINKS",
+   after:expect.objectContaining({itemIds:["juice","malt"]})})});
+ });
  it("adds a menu item to the same order at the stored price and routes it to Kitchen", async()=>{
   m.order.mockResolvedValue(order({productionTickets:[], reference:"ORD-1"}));
   m.product.mockResolvedValue({id:"rice",name:"Jollof Rice",priceMinor:150000n,productionClass:"FOOD"});

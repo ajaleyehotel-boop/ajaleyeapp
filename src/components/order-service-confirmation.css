@@ -10,3 +10,8 @@
 .drink-service-menu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 8px; }
 .drink-service-menu-grid article { display: grid; gap: 6px; padding: 10px; border: 1px solid #345466; border-radius: 7px; }
 .drink-service-menu-grid h3 { margin: 0; }
+.drink-service-confirmation { scroll-margin-top: 12px; }
+@media (max-width: 760px) {
+  .drink-service-confirmation .r7-verification > .manual-pin { flex: 0 0 100%; }
+  .drink-service-confirmation .r7-verification > button { flex: 0 0 100%; }
+}
