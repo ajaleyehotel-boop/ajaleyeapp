@@ -95,7 +95,7 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       : productionServiceLabel({ stage: food.productionStage })}</p>}
     {roomService && pending.some(item => item.productionStage === "NEW") &&
       <button type="button" disabled={busy} onClick={() => select("ACCEPT_DRINKS", "Accept drinks order")}>Accept Drinks Order</button>}
-    {(drinks.length > 0 || cancelledDrinks.length > 0) && <div className="r7-table-wrap drink-service-table">
+    {drinks.length > 0 && <div className="r7-table-wrap drink-service-table">
       <table aria-label="Drinks service">
         <thead><tr>{["Drink", "Price", "Cancel"].map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
         <tbody>{drinks.map(item => {
@@ -107,11 +107,13 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
               onClick={() => select("CANCEL_DRINK", `Cancel ${item.name}`, item.id)}>Cancel</button> : status === "Served" ? "Served" : "—"}</td>
           </tr>;
         })}
-        {cancelledDrinks.map(item => <tr key={item.id}>
-          <th scope="row">{item.quantity} × {item.name}</th><td><s>{money(item.totalMinor)}</s></td><td>Cancelled</td>
-        </tr>)}</tbody>
+        </tbody>
       </table>
     </div>}
+    {cancelledDrinks.length > 0 && <details>
+      <summary>Cancelled drinks ({cancelledDrinks.length})</summary>
+      <ul>{cancelledDrinks.map(item => <li key={item.id}>{item.quantity} × {item.name} · {money(item.totalMinor)}</li>)}</ul>
+    </details>}
     <div className="drink-service-actions">
       {pending.length > 0 && <button type="button" className="r7-gold" disabled={busy || !!open}
         onClick={() => select("SERVE_ALL_DRINKS", `Confirm serving ${pending.reduce((sum, item) => sum + item.quantity, 0)} remaining drinks`)}>Serve remaining drinks</button>}

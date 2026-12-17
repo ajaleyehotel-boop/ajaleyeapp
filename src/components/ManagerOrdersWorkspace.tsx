@@ -7,13 +7,13 @@ import type { ManagerOrder } from "@/lib/manager-orders";
 const label=(status:string)=>status==="SENT_TO_KITCHEN"?"Preparing":status==="OPEN"?"Accepted":status==="COMPLETED"?"Served":status[0]+status.slice(1).toLowerCase().replaceAll("_"," ");
 const time=(value:string)=>new Intl.DateTimeFormat("en-NG",{hour:"2-digit",minute:"2-digit",hour12:false,timeZone:"Africa/Lagos"}).format(new Date(value));
 const tone=(status:string)=>status==="READY"||status==="COMPLETED"?"green":status==="CANCELLED"?"red":"amber";
-const orderStatuses = ["All Active", "Preparing", "Ready", "Served", "Clearance Pending", "Cancellation Requests"];
+const orderStatuses = ["All Active", "Preparing", "Ready", "Served", "Clearance Pending", "Cancelled"];
 
 export function ManagerOrdersWorkspace({orders,connected}:{orders:ManagerOrder[];connected:boolean}){
   const[selectedId,setSelectedId]=useState<string | null | undefined>(undefined);const[status,setStatus]=useState("All Active");const[area,setArea]=useState("All areas");const[query,setQuery]=useState("");
-  const filtered=useMemo(()=>orders.filter(o=>(status==="All Active"?!["COMPLETED","CANCELLED"].includes(o.status):status==="Preparing"?o.status==="SENT_TO_KITCHEN":status==="Ready"?o.status==="READY":status==="Served"?o.status==="COMPLETED":status==="Cancellation Requests"?o.status==="CANCELLED":o.paymentStatus!=="Confirmed")&&(area==="All areas"||o.outlet===area)&&`${o.reference} ${o.staff} ${o.location}`.toLowerCase().includes(query.trim().toLowerCase())),[orders,status,area,query]);
+  const filtered=useMemo(()=>orders.filter(o=>(status==="All Active"?!["COMPLETED","CANCELLED"].includes(o.status):status==="Preparing"?o.status==="SENT_TO_KITCHEN":status==="Ready"?o.status==="READY":status==="Served"?o.status==="COMPLETED":status==="Cancelled"?o.status==="CANCELLED":o.status!=="CANCELLED"&&o.paymentStatus!=="Confirmed")&&(area==="All areas"||o.outlet===area)&&`${o.reference} ${o.staff} ${o.location}`.toLowerCase().includes(query.trim().toLowerCase())),[orders,status,area,query]);
   const selected=selectedId===null?undefined:filtered.find(o=>o.id===selectedId)??filtered[0];const areas=[...new Set(orders.map(o=>o.outlet))];
-  const active=orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status)).length,ready=orders.filter(o=>o.status==="READY").length,delayed=orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status)&&o.waitingMinutes>=15).length,clearance=orders.filter(o=>o.paymentStatus!=="Confirmed").length;
+  const active=orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status)).length,ready=orders.filter(o=>o.status==="READY").length,delayed=orders.filter(o=>!["COMPLETED","CANCELLED"].includes(o.status)&&o.waitingMinutes>=15).length,clearance=orders.filter(o=>o.status!=="CANCELLED"&&o.paymentStatus!=="Confirmed").length;
   return <main className="manager-orders-page">
     <section className="manager-orders-main"><header className="orders-heading"><div><h1>Orders &amp; Service Monitoring</h1><p>Oversee order production, service progress and settlement clearance across the property.</p></div><span><Clock3/> Live operational view</span></header>
       {!connected&&<div className="data-state">Operational order data is currently unavailable.</div>}

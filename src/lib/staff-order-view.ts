@@ -41,7 +41,14 @@ export const canRecordService=(order:Pick<Summary,"stage"|"status"|"served">&Par
  const drinksReady=!order.items.some(item=>item.destination!=="KITCHEN")||order.history.some(event=>event.action==="DRINK_READY");
  return kitchenReady&&drinksReady;
 };
-export function matchesOrderFilter(order:Summary,filter:OrderFilter){const status=orderViewStatus(order);if(filter==="All Orders")return true;if(filter==="Uncompleted")return !["Completed","Cancelled"].includes(status);if(filter==="Unpaid"||filter==="Part Paid")return status!=="Cancelled"&&order.paymentStatus===filter;if(filter==="Paid")return order.paymentStatus==="Paid";return status===filter}
+export function matchesOrderFilter(order:Summary,filter:OrderFilter){
+ const status=orderViewStatus(order);
+ if(status==="Cancelled"||filter==="Cancelled")return status===filter;
+ if(filter==="All Orders")return true;
+ if(filter==="Uncompleted")return status!=="Completed";
+ if(filter==="Unpaid"||filter==="Part Paid"||filter==="Paid")return order.paymentStatus===filter;
+ return status===filter;
+}
 export const orderDate=(value:string)=>new Date(value).toLocaleDateString("en-GB",{day:"2-digit",month:"2-digit",year:"numeric",timeZone:"Africa/Lagos"});
 export const orderDateKey=(value:string)=>new Intl.DateTimeFormat("en-CA",{year:"numeric",month:"2-digit",day:"2-digit",timeZone:"Africa/Lagos"}).format(new Date(value));
 export function posOrderVisibility(propertyId:string,point:string,createdHere:string[]){return{outlet:{propertyId},OR:[{id:{in:createdHere}},{intendedPaymentPoint:["INDOOR_BAR","LOUNGE"].includes(point)?{in:["INDOOR_BAR","LOUNGE"]}:point}]}}

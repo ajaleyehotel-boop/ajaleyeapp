@@ -19,7 +19,8 @@ export function StaffOrdersWorkspace({orders,checkout,canForwardGuestOrders=fals
  const touchStart = useRef<{ x: number; y: number } | null>(null);
  const employees=[...new Map(orders.map(o=>[o.staffId??o.staff,{key:o.staffId??o.staff,name:o.staff,id:o.staffId}])).values()];
  const base=orders.filter(o=>(!staff||(o.staffId??o.staff)===staff)&&(!location||o.outletType===location)&&(!from||orderDateKey(o.createdAt)>=from)&&(!to||orderDateKey(o.createdAt)<=to)&&`${o.reference} ${o.staff} ${o.staffId??""} ${o.location} ${o.items.map(i=>i.name).join(" ")}`.toLowerCase().includes(query.trim().toLowerCase()));
- const visible=base.filter(o=>matchesOrderFilter(o,tab));const chosen=orders.find(o=>o.id===selected);
+ const visible=base.filter(o=>matchesOrderFilter(o,tab));
+ const chosen=orders.find(o=>o.id===selected&&(tab==="Cancelled"||orderViewStatus(o)!=="Cancelled"));
  const detailsRef = useRef<HTMLDialogElement>(null);
  const hasDetails = Boolean(chosen);
  useEffect(() => {
@@ -70,12 +71,12 @@ export function StaffOrdersWorkspace({orders,checkout,canForwardGuestOrders=fals
   <span role="status">{first+1}–{first+pageOrders.length} of {visible.length}</span>
   <button type="button" onClick={()=>turn(1)} disabled={activePage+1>=pageCount}>Next</button>
  </nav>}{!visible.length&&<Empty title="No orders to display" detail={orders.length?"No orders match these status, staff and date filters.":"Orders from staff using this POS, or routed to it, will appear here."}/>}</Panel><div className="r7-metrics four"><Metric label="Recorded Orders" value={base.length}/><Metric label="Uncompleted" value={base.filter(o=>matchesOrderFilter(o,"Uncompleted")).length} tone="orange" icon="clock"/><Metric label="Pending" value={base.filter(o=>matchesOrderFilter(o,"Pending")).length} tone="blue" icon="orders"/><Metric label="Completed" value={base.filter(o=>matchesOrderFilter(o,"Completed")).length} tone="green" icon="check"/></div><dialog ref={detailsRef} className="orders-selected-detail" aria-labelledby="staff-order-details-title"
-   onCancel={event=>{event.preventDefault();setSelected(null)}}>
+   onCancel={event=>{event.preventDefault();setSelected(null)}} onClose={()=>setSelected(null)}>
    {chosen&&<><header><h2 id="staff-order-details-title">Order Details — {chosen.reference}</h2>
     <button type="button" onClick={()=>setSelected(null)} aria-label="Close order details"><X size={17}/></button>
    </header><div className="orders-detail-body">
     {chosen.guestContact&&<RoomOrderGuest contact={chosen.guestContact}/>}
-    {chosen.awaitingForward?<p>Waiting for Reception to forward this room order.</p>:<OrderServiceConfirmation key={chosen.id} order={chosen}/>}
+    {chosen.awaitingForward?<p>Waiting for Reception to forward this room order.</p>:orderViewStatus(chosen)!=="Cancelled"&&<OrderServiceConfirmation key={chosen.id} order={chosen}/>}
     {!chosen.awaitingForward&& !["DRAFT","VOIDED","CANCELLED"].includes(chosen.status)&&checkout&&
      <StaffPaymentsPage key={chosen.id} data={checkout} orderId={chosen.id} inline/>}
     <OrderDetail order={chosen} readOnly/>

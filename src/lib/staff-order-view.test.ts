@@ -16,7 +16,17 @@ describe("Orders register",()=>{
   expect(drinkServiceStatus(order,drink)).toBe("Not served");
  });
  it("keeps payment and operational status independent",()=>{const o={...base,status:"COMPLETED",paymentStatus:"Part Paid"} as const;expect(matchesOrderFilter(o,"Completed")).toBe(true);expect(matchesOrderFilter(o,"Part Paid")).toBe(true);expect(matchesOrderFilter(o,"Uncompleted")).toBe(false);expect(matchesOrderFilter(o,"Paid")).toBe(false)});
- it("gives terminal states precedence over earlier cancellation requests",()=>{expect(orderViewStatus({...base,status:"CANCELLED",cancelRequested:true})).toBe("Cancelled");expect(orderViewStatus({...base,status:"COMPLETED",cancelRequested:true})).toBe("Completed");expect(matchesOrderFilter({...base,status:"CANCELLED"},"Unpaid")).toBe(false)});
+ it("keeps cancelled and voided orders in cancellation history only",()=>{
+  for(const status of ["CANCELLED","VOIDED"] as const){
+   const order={...base,status,cancelRequested:true,paymentStatus:"Paid" as const};
+   expect(orderViewStatus(order)).toBe("Cancelled");
+   expect(matchesOrderFilter(order,"Cancelled")).toBe(true);
+   for(const filter of ["All Orders","Uncompleted","Cancellation Requested","Paid","Unpaid"] as const){
+    expect(matchesOrderFilter(order,filter)).toBe(false);
+   }
+  }
+  expect(orderViewStatus({...base,status:"COMPLETED",cancelRequested:true})).toBe("Completed");
+ });
  it("distinguishes waiting, ready and collected production",()=>{expect(orderViewStatus({...base,status:"SENT_TO_KITCHEN"})).toBe("Pending");expect(orderViewStatus({...base,status:"SENT_TO_KITCHEN",stage:"PREPARING"})).toBe("Preparing");expect(orderViewStatus({...base,stage:"READY"})).toBe("Ready");expect(orderViewStatus({...base,stage:"COLLECTED"})).toBe("Collected");expect(orderViewStatus({...base,served:true})).toBe("Served")});
  it("enables service only after Kitchen collection",()=>{expect(productionServiceLabel({...base,stage:"READY"})).toContain("awaiting collection");expect(canRecordService({...base,stage:"READY"})).toBe(false);expect(canRecordService({...base,stage:"COLLECTED"})).toBe(true)});
  it("allows a fully paid order to be marked served after collection",()=>{expect(canRecordService({...base,status:"COMPLETED",stage:"COLLECTED"})).toBe(true);expect(canRecordService({...base,status:"COMPLETED",stage:"COLLECTED",served:true})).toBe(false)});
