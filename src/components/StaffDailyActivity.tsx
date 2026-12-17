@@ -1,4 +1,5 @@
 "use client";
+import { ManualPinKeypad } from "@/components/ManualPinKeypad";
 
 import { useEffect, useRef, useState } from "react";
 import { Empty, Panel } from "@/components/StaffRedesignUI";
@@ -34,6 +35,7 @@ export function StaffDailyActivity() {
   const [record, setRecord] = useState<{ token: string; filter: ActivityFilter; report: StaffActivityReport } | null>(null);
   const [handoverMessage, setHandoverMessage] = useState("");
   const [handoverBusy, setHandoverBusy] = useState(false);
+  const [pinEntry, setPinEntry] = useState<{ session: string; day: string; digits: string } | null>(null);
   const handoverRequest = useRef<{ key: string; id: string } | null>(null);
   const [history, setHistory] = useState(false);
   const [activityPage, setActivityPage] = useState(0);
@@ -63,6 +65,7 @@ export function StaffDailyActivity() {
 
   const remitted = report?.handovers.reduce((sum, row) => sum + row.amountMinor, 0) ?? 0;
   const remaining = (report?.netCash ?? 0) - remitted;
+  const managerPin = pinEntry && pinEntry.session === token && pinEntry.day === report?.from ? pinEntry.digits : "";
   const debts = report?.debts.filter(debt => history
     ? debt.recordedAt >= report.from && debt.recordedAt <= report.to
     : debt.balance > 0) ?? [];
@@ -79,6 +82,7 @@ export function StaffDailyActivity() {
         setActivityPage(0);
         setDebtPage(0);
         setOpenedRow(null);
+        setPinEntry(null);
       }}>
         <label>Period <select value={draft.period} onChange={event => setDraft({ period: event.target.value as ActivityFilter["period"] })}>
           {Object.entries(activityPeriods).map(([value, text]) => <option key={value} value={value}>{text}</option>)}
@@ -125,12 +129,11 @@ export function StaffDailyActivity() {
       {remaining > 0 && <form key={token} className="staff-report-filters" autoComplete="off" onSubmit={async event => {
         event.preventDefault();
         const proof = session.proof;
-        if (!proof || handoverBusy) return;
+        if (!proof || handoverBusy || managerPin.length !== 4) return;
         const form = event.currentTarget;
         const fields = new FormData(form);
-        const pinFields = Array.from(form.querySelectorAll<HTMLInputElement>("[data-manager-pin-digit]"));
-        const pin = pinFields.map(field => field.value).join("");
-        pinFields.forEach(field => { field.value = ""; });
+        const pin = managerPin;
+        setPinEntry(null);
         const details = {
           day: report.from, amountMinor: Math.round(Number(fields.get("received")) * 100),
           managerCode: String(fields.get("managerCode") ?? ""), note: String(fields.get("note") ?? "").trim(),
@@ -161,20 +164,9 @@ export function StaffDailyActivity() {
       }}>
         <label>Cash handed over (₦)<input name="received" type="number" required step="0.01" min="0.01" max={remaining / 100}/></label>
         <label>Manager staff ID<input name="managerCode" required maxLength={80} autoComplete="off"/></label>
-        <fieldset className="staff-handover-pin">
-          <legend>Manager PIN</legend>
-          {[1, 2, 3, 4].map(index => <input key={index} aria-label={`Manager PIN digit ${index}`}
-            data-manager-pin-digit type="password" inputMode="numeric" pattern="[0-9]" required maxLength={1}
-            autoComplete="off" onPaste={event => event.preventDefault()} onDrop={event => event.preventDefault()}
-            onChange={event => {
-              const field = event.currentTarget;
-              if (!/^[0-9]$/.test(field.value)) { field.value = ""; return; }
-              const next = field.nextElementSibling;
-              if (next instanceof HTMLInputElement) next.focus();
-            }}/>)}
-        </fieldset>
-        <label>Note (optional)<input name="note" maxLength={300}/></label>
-        <button className="r7-gold" disabled={handoverBusy}>Confirm cash received</button>
+        <ManualPinKeypad label="Manager PIN" value={managerPin} disabled={handoverBusy}
+          onChange={digits => { if (token) setPinEntry({ session: token, day: report.from, digits }); }}/>
+        <button className="r7-gold" disabled={handoverBusy || managerPin.length !== 4}>Confirm cash received</button>
       </form>}
       {report.handovers.length > 0 ? <div className="r7-table-wrap"><table>
         <thead><tr>{["Date", "Time (WAT)", "Received by", "Cash received", "Note"].map(text => <th scope="col" key={text}>{text}</th>)}</tr></thead>

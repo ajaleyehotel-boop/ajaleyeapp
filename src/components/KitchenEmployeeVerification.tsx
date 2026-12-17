@@ -1,7 +1,8 @@
 "use client";
+import { ManualPinKeypad } from "@/components/ManualPinKeypad";
 
 import { useState } from "react";
-import { KeyRound, ShieldCheck } from "lucide-react";
+import { ShieldCheck } from "lucide-react";
 
 export type KitchenEmployeeProof = {
   token: string;
@@ -55,8 +56,8 @@ export function KitchenEmployeeVerification({ onVerified, submitLabel = "Verify 
     <ShieldCheck/>
     <div><strong>Confirm the Kitchen employee</strong><span>Verify to accept or issue this ticket.</span></div>
     <input aria-label="Kitchen employee Staff ID" placeholder="Staff ID" autoComplete="off" required maxLength={80} value={staffId} onChange={event => setStaffId(event.target.value.toUpperCase())}/>
-    <span className="kitchen-pin-field"><KeyRound/><input aria-label="Four-digit Kitchen staff PIN" placeholder="4-digit PIN" type="password" inputMode="numeric" pattern="[0-9]{4}" minLength={4} maxLength={4} autoComplete="off" required value={pin} onChange={event => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}/></span>
-    <button type="submit" className="r7-gold" disabled={busy}>{busy ? "Checking…" : submitLabel}</button>
+    <ManualPinKeypad label="Four-digit Kitchen staff PIN" value={pin} onChange={setPin} disabled={busy}/>
+    <button type="submit" className="r7-gold" disabled={busy || pin.length !== 4}>{busy ? "Checking…" : submitLabel}</button>
     {error && <p role="alert">{error} {signInRequired && <a href="/kitchen/login">Open Kitchen sign-in</a>}</p>}
   </form>;
 }
