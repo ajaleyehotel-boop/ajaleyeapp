@@ -31,11 +31,15 @@ export async function POST(request:Request){
  const parsed=schema.safeParse(await request.json().catch(()=>null));if(!parsed.success)return NextResponse.json({error:"Check the action details."},{status:400});const d=parsed.data;
  const kitchenAction=["ACCEPT","PREPARE","READY","COLLECT","PRODUCTION","KITCHEN_ONLY"].includes(d.action);
  if(kitchenAction)return NextResponse.json({error:"Kitchen production is available only in the dedicated Kitchen Station app."},{status:403});
- const stationAddition = d.action === "ADD_ITEM" && !d.verificationToken;
+ const stationCancellation = !d.verificationToken && ["CANCEL", "CANCEL_DRINK", "CANCEL_ALL_DRINKS"].includes(d.action);
+ const stationAction = stationCancellation || (d.action === "ADD_ITEM" && !d.verificationToken);
  let employee: Awaited<ReturnType<typeof serviceActor>> | null = null;
  try{
   if (!c.user.permissions.includes("pos.login")) throw Error("Sign in at an authorized POS.");
-  if (!stationAddition) {
+  if (stationCancellation && (!d.orderId || !c.allowed.some(section => ["orders", "indoor-bar"].includes(section)))) {
+   throw Error("Open the order at an authorized staff station.");
+  }
+  if (!stationAction) {
    if(!d.verificationToken||!d.deviceId)throw Error("Verify the original ordering staff first.");
    employee=await serviceActor(c,{verificationToken:d.verificationToken,deviceId:d.deviceId},"ORDER");
   }
@@ -50,14 +54,14 @@ export async function POST(request:Request){
   const drinkAction = drinkLineActions.find(action => action === d.action);
   const order=await tx.order.findFirst({where:{id:d.orderId,outlet:{propertyId:c.user.propertyId}},include:{items:{include:{product:{select:{name:true}}}},productionTickets:{select:{department:true,status:true}},outlet:{select:{type:true}}}});if(!order)throw Error("Order unavailable");
   const assignment=actorUser.outlets.find(item=>item.outletId===order.outletId);const terminal=terminalRules[c.user.staffId as keyof typeof terminalRules];
-  const serviceType=stationAddition||canCoverServiceLocations(actorUser)?order.outlet.type:assignment?.outlet.type;
+  const serviceType=stationAction||canCoverServiceLocations(actorUser)?order.outlet.type:assignment?.outlet.type;
   const barAcceptsGuestDrinks = d.action === "ACCEPT_DRINKS" && order.originDevice === "guest-room-service"
    && c.allowed.includes("indoor-bar") && terminal?.point !== "RECEPTION";
-  const stationOrder = !stationAddition && !barAcceptsGuestDrinks && order.staffId !== actorUser.id
+  const stationOrder = !stationAction && !barAcceptsGuestDrinks && order.staffId !== actorUser.id
    && await stationSubmittedOrder(tx, c.user.propertyId, order.id, order.staffId);
   const mayClaim = stationOrder && !order.currentServiceEmployeeId;
   const assignedEmployee = stationOrder && order.currentServiceEmployeeId === actorUser.id;
-  if (!stationAddition && !barAcceptsGuestDrinks && ((!mayClaim && !assignedEmployee && order.staffId !== actorUser.id) || !serviceType)) {
+  if (!stationAction && !barAcceptsGuestDrinks && ((!mayClaim && !assignedEmployee && order.staffId !== actorUser.id) || !serviceType)) {
    throw Error("This order is outside your assignment");
   }
   if(!terminal)throw Error("Sign in at a service station.");
@@ -71,6 +75,14 @@ export async function POST(request:Request){
   }
   if(["CANCELLED","VOIDED"].includes(order.status)&&!["NOTE","CORRECTION"].includes(d.action))throw Error("Order is closed");
   if(order.status==="COMPLETED"&&!["NOTE","CORRECTION","SERVE","DRINK_READY","SERVE_DRINK","SERVE_ALL_DRINKS","EDIT_ORDER"].includes(d.action))throw Error("Order is closed");
+  if (stationCancellation && d.action === "CANCEL" && (
+   order.productionTickets.some(ticket => ticket.department !== "KITCHEN" && ticket.status === "COLLECTED"
+    && order.items.some(item => item.destination === ticket.department))
+   || await tx.auditLog.findFirst({ where: {
+    propertyId: c.user.propertyId, entityType: "Order", entityId: order.id,
+    action: { in: ["MARK_SERVED", "DRINK_READY", "SERVE_DRINK", "SERVE_ALL_DRINKS"] },
+   }, select: { id: true } })
+  )) throw Error("Service has already been recorded. Verify staff to request cancellation.");
   if (mayClaim) await claimStationOrder(tx, order.id, order.staffId, actorUser.id);
   if (d.action === "EDIT_ORDER") {
    if (!d.correction || !d.text || d.text.length < 5) throw Error("Enter a correction and a reason.");
@@ -192,13 +204,14 @@ export async function POST(request:Request){
    return NextResponse.json({error:"Drinks could not be confirmed at this station. Ask a manager to check the station setup."},{status:409});
   }
   if(message==="PRODUCTION_TICKET_CHANGED"||(error&&typeof error==="object"&&"code" in error&&error.code==="P2034")){
-   return NextResponse.json({error:"The order changed. Refresh and verify again."},{status:409});
+   return NextResponse.json({error:stationAction?"The order changed. Refresh and try again.":"The order changed. Refresh and verify again."},{status:409});
   }
   const expectedMessages=new Set([
    "Verification already used. Verify staff again.", "Order unavailable", "This order is outside your assignment",
    "Sign in at a service station.", "Open this order at its original or assigned service station.", "Order is closed",
    "Kitchen must record collection before service", "Confirm drinks were served first",
    "Drinks service is outside your assigned service area", "A cancellation reason is required",
+   "Service has already been recorded. Verify staff to request cancellation.",
    "Enter the reason and requested change", "Enter a note", "Enter a correction and a reason.",
    "The order changed. Refresh and review it before saving.", "This order cannot be edited.", "Choose an item on this order.",
    "Use Cancel order to remove the last item, or choose a positive replacement quantity.", "Choose an available replacement from the same service area.",

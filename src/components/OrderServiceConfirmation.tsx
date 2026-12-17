@@ -50,6 +50,8 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
   const serviceAllowed = Boolean(food) && canRecordService(order);
   const finishPaidDrinks = !food && order.served && order.paymentStatus === "Paid" && !["DRAFT","CANCELLED","VOIDED","COMPLETED"].includes(order.status);
   const roomService = order.device === "guest-room-service";
+  const serviceRecorded = order.served || drinks.some(item => drinkServiceStatus(order, item) === "Served")
+    || order.history.some(event => ["SERVE_DRINK", "SERVE_ALL_DRINKS", "DRINK_READY"].includes(event.action));
 
   function select(action: Action, label: string, itemId?: string) {
     setOpen({ action, label, itemId });
@@ -88,6 +90,27 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
       setBusy(false);
     }
   }
+
+  async function saveAction(selection: Selection, proof?: { token: string; deviceId: string }) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await operation({ ...selection, orderId: order.id, verificationToken: proof?.token, deviceId: proof?.deviceId });
+      setOpen(null);
+      setEditing(null);
+      setMessage(result.orderCompleted ? "Order completed." : selection.action === "CANCEL" ? "Cancellation sent for approval."
+        : selection.action === "EDIT_ORDER" ? (result.reviewRequired ? "Correction sent to the manager." : "Order correction saved.")
+        : selection.action === "SERVE_ALL_DRINKS" ? "Remaining drinks marked as served." : "Order updated.");
+      startRefresh(() => router.refresh());
+    } catch (failure) {
+      setMessage(failure instanceof Error ? failure.message : "The order could not be updated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const confirmAtStation = open && (open.action === "CANCEL_DRINK" || open.action === "CANCEL_ALL_DRINKS"
+    || (open.action === "CANCEL" && !serviceRecorded)) ? open : null;
 
   return <div className="order-service-confirmation">
     {food && <p role="status"><strong>Food service</strong> {order.served ? "Served"
@@ -181,23 +204,10 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
     {open && <section ref={confirmation} className="drink-service-confirmation">
       <p>{open.label}</p>
       <button type="button" onClick={() => setOpen(null)} disabled={busy}>Go back</button>
-      <StaffServiceVerification key={`${open.action}-${open.itemId ?? ""}`} purpose="ORDER" submitLabel="Verify and save" onVerified={async proof => {
-        setBusy(true);
-        setMessage("");
-        try {
-          const result = await operation({ ...open, orderId: order.id, verificationToken: proof.token, deviceId: proof.deviceId });
-          setOpen(null);
-          setEditing(null);
-          setMessage(result.orderCompleted ? "Order completed." : open.action === "CANCEL" ? "Cancellation sent for approval."
-            : open.action === "EDIT_ORDER" ? (result.reviewRequired ? "Correction sent to the manager." : "Order correction saved.")
-            : open.action === "SERVE_ALL_DRINKS" ? "Remaining drinks marked as served." : "Order updated.");
-          startRefresh(() => router.refresh());
-        } catch (failure) {
-          setMessage(failure instanceof Error ? failure.message : "The order could not be updated.");
-        } finally {
-          setBusy(false);
-        }
-      }}/>
+      {confirmAtStation
+        ? <button type="button" className="r7-gold" disabled={busy} onClick={() => void saveAction(confirmAtStation)}>Confirm cancellation</button>
+        : <StaffServiceVerification key={`${open.action}-${open.itemId ?? ""}`} purpose="ORDER" submitLabel="Verify and save"
+          onVerified={proof => saveAction(open, proof)}/>}
     </section>}
     {message && <p role="status">{message}</p>}
   </div>;

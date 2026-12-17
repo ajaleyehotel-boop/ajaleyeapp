@@ -29,6 +29,23 @@ describe("original staff service confirmation",()=>{
  });
 
  it("requires fresh staff credentials on a shared POS",async()=>{expect((await POST(request({verificationToken:undefined}))).status).toBe(403);expect(m.audit).not.toHaveBeenCalled()});
+ it("records an unserved cancellation request against the signed-in station", async()=>{
+  m.context.mockResolvedValue({...await m.context(),allowed:["orders"]});
+  m.order.mockResolvedValue(order({productionTickets:[],outlet:{type:"HOTEL"}}));
+  const response=await POST(request({action:"CANCEL",text:"Customer changed their mind",verificationToken:undefined}));
+  expect(response.status).toBe(200);
+  expect(m.actor).not.toHaveBeenCalled();
+  expect(m.audit).toHaveBeenCalledWith({data:expect.objectContaining({userId:"pos",action:"REQUEST_CANCELLATION"})});
+ });
+ it("rejects whole-order cancellation without staff verification once service is recorded", async()=>{
+  m.context.mockResolvedValue({...await m.context(),allowed:["orders"]});
+  m.order.mockResolvedValue(order({productionTickets:[],outlet:{type:"HOTEL"}}));
+  m.proofUse.mockResolvedValue({id:"served-event"});
+  const response=await POST(request({action:"CANCEL",text:"Customer changed their mind",verificationToken:undefined}));
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({error:"Service has already been recorded. Verify staff to request cancellation."});
+  expect(m.audit).not.toHaveBeenCalled();
+ });
  it("confirms all remaining drink lines with one verification and omits previously served or cancelled lines", async()=>{
   m.order.mockResolvedValue(order({productionTickets:[],items:[
    {id:"served",destination:"INDOOR_BAR"},
