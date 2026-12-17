@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ManualPinKeypad } from "@/components/ManualPinKeypad";
 import type { OrderCorrection } from "@/lib/order-corrections";
 
-type Row = { id: string; at: string; by: string; correction: OrderCorrection; reason: string; outcome: string; foodCancellation?: boolean;
+type Row = { id: string; at: string; by: string; reference: string; correction?: OrderCorrection; wholeCancellation?: boolean; reason: string; outcome: string; foodCancellation?: boolean;
   decision?: { manager?: string; at: string; note?: string; refundReference?: string } };
 const currency = new Intl.NumberFormat("en-NG", { style:"currency", currency:"NGN" });
 const time = (value: string) => new Date(value).toLocaleString("en-GB", { timeZone:"Africa/Lagos" });
@@ -74,19 +74,19 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
     reviewHeading.current?.focus({ preventScroll: true });
   }, [selectedId]);
   return <section id="order-corrections" className={portal === "owner" ? "money-panel" : "staff-panel"}>
-    <h2>Order corrections</h2>
-    <button type="button" onClick={() => void load()}>Refresh corrections</button>
+    <h2>Order cancellations and corrections</h2>
+    <button type="button" onClick={() => void load()}>Refresh requests</button>
     {loadError && <p role="alert">{loadError}</p>}
     {message && <p role="status">{message}</p>}
     <div className="table-scroll" style={{ overflowX:"auto" }}><table style={{ minWidth:700 }}>
       <thead><tr>{["Order","Staff / WAT","Original","Proposed","Reason","Decision"].map(label => <th key={label} scope="col">{label}</th>)}</tr></thead>
       <tbody>{rows.map(row => <tr key={row.id} id={`correction-${row.id}`}>
-        <td>{row.correction.reference}</td><td>{row.by}<br/>{time(row.at)}</td>
-        {[row.correction.before,row.correction.after].map((snapshot,index) => <td key={index}>
+        <td>{row.reference}</td><td>{row.by}<br/>{time(row.at)}</td>
+        {row.correction ? [row.correction.before,row.correction.after].map((snapshot,index) => <td key={index}>
           {snapshot.item && <div>{snapshot.quantity} × {snapshot.item}</div>}
           <div>{currency.format(Number(snapshot.totalMinor)/100)}</div>
           {snapshot.note && <div>{snapshot.note}</div>}
-        </td>)}
+        </td>) : <><td>Whole order</td><td>Cancel order</td></>}
         <td>{row.reason}</td><td>{row.outcome}{row.decision && <div>{row.decision.manager} · {time(row.decision.at)}<br/>{row.decision.note} {row.decision.refundReference}</div>}
           {portal === "manager" && row.outcome === "Pending" && <button type="button" aria-expanded={selectedId === row.id} disabled={busy} onClick={() => {
             setSelected(row.id); setPin(""); setDecision(""); setMessage("");
@@ -94,7 +94,7 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
       </tr>)}</tbody>
     </table></div>
     {!loadError && !loaded && <p role="status">Loading order corrections…</p>}
-    {!loadError && loaded && !rows.length && <p>No submitted order corrections.</p>}
+    {!loadError && loaded && !rows.length && <p>No submitted cancellations or corrections.</p>}
     {selectedRow && <form className="staff-handover-filter" key={selectedRow.id} onSubmit={async event => {
       event.preventDefault();
       if (!decision || pin.length !== 4 || busy) return;
@@ -102,7 +102,7 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
       const entered = pin;
       setPin(""); setBusy(true); setMessage("");
       try {
-        const response = await fetch("/api/management/order-corrections", { method:"POST",
+        const response = await fetch(selectedRow.wholeCancellation ? "/api/manager/order-cancellations" : "/api/management/order-corrections", { method:"POST",
           headers:{"Content-Type":"application/json"}, body:JSON.stringify({
             id:selectedRow.id, decision, pin:entered, note:fields.get("note"),
             ...(decision === "REFUND" ? { receipt:fields.get("receipt"), amountMinor:Math.round(Number(fields.get("amount"))*100) } : {}),
@@ -113,15 +113,15 @@ export function OrderCorrectionsReview({ portal }: { portal: "manager" | "owner"
       } catch (error) { setMessage(error instanceof Error ? error.message : "Could not save decision."); }
       finally { setBusy(false); }
     }} autoComplete="off">
-      <h3 tabIndex={-1} ref={reviewHeading}>Reviewing {selectedRow.correction.reference}</h3>
+      <h3 tabIndex={-1} ref={reviewHeading}>Reviewing {selectedRow.reference}</h3>
       <p>{selectedRow.reason}</p>
       {selectedRow.foodCancellation
         ? <p>Approval removes an unpaid, unserved food item and keeps its preparation history. Record any refund after returning the money.</p>
-        : selectedRow.correction.protectedRecord && <p>Approval records the resolution. Use Record refund after returning the money.</p>}
+        : selectedRow.correction?.protectedRecord && <p>Approval records the resolution. Use Record refund after returning the money.</p>}
       <label>Decision <select required value={decision} onChange={event => setDecision(event.target.value)}>
         <option value="" disabled>Select a decision</option>
-        <option value="APPROVE">{selectedRow.foodCancellation ? "Approve food cancellation" : selectedRow.correction.protectedRecord ? "Accept and record resolution" : "Accept and apply correction"}</option><option value="REJECT">Reject</option>
-        <option value="REFUND">Record refund</option>
+        <option value="APPROVE">{selectedRow.wholeCancellation ? "Approve order cancellation" : selectedRow.foodCancellation ? "Approve food cancellation" : selectedRow.correction?.protectedRecord ? "Accept and record resolution" : "Accept and apply correction"}</option><option value="REJECT">Reject</option>
+        {!selectedRow.wholeCancellation && <option value="REFUND">Record refund</option>}
       </select></label>
       {decision === "REFUND" && <>
         <label>Original receipt reference <input name="receipt" required/></label>

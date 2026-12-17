@@ -59,6 +59,14 @@ export async function recordOrderCancellation(tx: Prisma.TransactionClient, inpu
   });
   if (!order) throw new Error("Order unavailable");
   if (["DRAFT", "VOIDED", "CANCELLED"].includes(order.status)) throw new Error("Order is closed");
+  const pending = await tx.auditLog.findFirst({ where: {
+    propertyId, entityType: "Order", entityId: orderId, status: "Pending",
+    OR: [
+      { action: "REQUEST_CANCELLATION" },
+      { action: "REQUEST_ORDER_EDIT", after: { path: ["foodCancellation"], equals: true } },
+    ],
+  }, select: { id: true } });
+  if (pending) return { ok: true, cancelled: false, duplicate: true };
   const hasFood = Boolean(order.items?.length) || kitchen === true;
   const preparing = hasFood && (order.productionTickets.some(ticket =>
     ticket.department === "KITCHEN" && ["PREPARING", "READY", "COLLECTED"].includes(ticket.status))
@@ -80,16 +88,7 @@ export async function recordOrderCancellation(tx: Prisma.TransactionClient, inpu
         itemId, quantity: 0, updatedAt: snapshot.updatedAt.toISOString(),
       });
       const review = preparing || correction.protectedRecord || Boolean(foodServed);
-      if (review) {
-        const duplicate = await tx.auditLog.findFirst({ where: {
-          propertyId, entityType: "Order", entityId: orderId, action: "REQUEST_ORDER_EDIT", status: "Pending",
-          AND: [
-            { after: { path: ["correction", "change", "itemId"], equals: itemId } },
-            { after: { path: ["correction", "change", "quantity"], equals: 0 } },
-          ],
-        }, select: { id: true } });
-        if (duplicate) return { ok: true, cancelled: false, correctionId: duplicate.id, duplicate: true };
-      } else await applyCorrection(tx, snapshot, correction);
+      if (!review) await applyCorrection(tx, snapshot, correction);
       await tx.auditLog.create({ data: {
         id: eventId, propertyId, userId, module: kitchen ? "Kitchen Station" : "Staff Orders",
         action: review ? "REQUEST_ORDER_EDIT" : "CANCEL_FOOD_ITEM", status: review ? "Pending" : "Success",
@@ -109,10 +108,6 @@ export async function recordOrderCancellation(tx: Prisma.TransactionClient, inpu
       where: { propertyId, entityType: "Order", entityId: orderId, action: "REQUEST_CANCELLATION", status: "Pending" },
       data: { status: "Approved" },
     });
-  } else if (await tx.auditLog.findFirst({ where: {
-    propertyId, entityType: "Order", entityId: orderId, action: "REQUEST_CANCELLATION", status: "Pending",
-  }, select: { id: true } })) {
-    return { ok: true, cancelled: false, duplicate: true };
   } else {
     await tx.notification.create({ data: {
       propertyId, outletId: order.outletId, type: "APPROVAL", title: `Cancellation requested for ${order.reference}`,

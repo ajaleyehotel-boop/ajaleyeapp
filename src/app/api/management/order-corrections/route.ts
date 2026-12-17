@@ -20,24 +20,31 @@ export async function GET(request: Request) {
     const account = new URL(request.url).searchParams.get("portal") === "owner"
       ? await requireOwnerFinancialAccess() : await requireCashHandoverManager();
     const scope = { propertyId: account.propertyId, entityType: "Order" };
-    const fields = { id: true, action: true, status: true, createdAt: true, after: true, user: { select: { name: true } } } as const;
+    const fields = { id: true, entityId: true, action: true, status: true, description: true, createdAt: true, after: true, user: { select: { name: true } } } as const;
     const [waiting, recent] = await Promise.all([
-      prisma.auditLog.findMany({ where: { ...scope, action: "REQUEST_ORDER_EDIT", status: "Pending" },
+      prisma.auditLog.findMany({ where: { ...scope, action: { in: ["REQUEST_ORDER_EDIT", "REQUEST_CANCELLATION"] }, status: "Pending" },
         orderBy: { createdAt: "desc" }, select: fields }),
       prisma.auditLog.findMany({
-        where: { ...scope, action: { in: ["REQUEST_ORDER_EDIT", "EDIT_ORDER", "REVIEW_ORDER_EDIT"] } },
+        where: { ...scope, action: { in: ["REQUEST_ORDER_EDIT", "EDIT_ORDER", "REVIEW_ORDER_EDIT", "REQUEST_CANCELLATION", "REVIEW_CANCELLATION"] } },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 100, select: fields,
       }),
     ]);
     const events = [...new Map([...waiting, ...recent].map(event => [event.id, event])).values()];
-    const decisions = new Map(events.filter(event => event.action === "REVIEW_ORDER_EDIT").map(event => {
+    const decisions = new Map(events.filter(event => ["REVIEW_ORDER_EDIT", "REVIEW_CANCELLATION"].includes(event.action)).map(event => {
       const details = event.after as { requestId?: string; outcome?: string; note?: string; refundReference?: string } | null;
       return [details?.requestId, { ...details, manager: event.user?.name, at: event.createdAt }];
     }));
-    const candidates = events.filter(event => event.action !== "REVIEW_ORDER_EDIT").map(event => {
+    const candidates = events.filter(event => !["REVIEW_ORDER_EDIT", "REVIEW_CANCELLATION"].includes(event.action)).map(event => {
+      if (event.action === "REQUEST_CANCELLATION") {
+        const details = event.after as { orderReference?: string; reason?: string } | null;
+        return { id: event.id, at: event.createdAt, by: event.user?.name ?? "Staff",
+          reference: details?.orderReference ?? event.description.match(/\bORD-[\w-]+/i)?.[0] ?? event.entityId,
+          reason: details?.reason ?? event.description, wholeCancellation: true,
+          outcome: event.status, decision: decisions.get(event.id) };
+      }
       const details = event.after as { correction: OrderCorrection; reason: string; foodCancellation?: boolean };
       return { id: event.id, at: event.createdAt, by: event.user?.name ?? "Staff",
-        correction: details.correction, reason: details.reason, foodCancellation: details.foodCancellation,
+        reference: details.correction.reference, correction: details.correction, reason: details.reason, foodCancellation: details.foodCancellation,
         outcome: event.action === "EDIT_ORDER" ? "Applied" : decisions.get(event.id)?.outcome ?? event.status,
         decision: decisions.get(event.id) };
     });

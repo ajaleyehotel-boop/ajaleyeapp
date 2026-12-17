@@ -135,7 +135,7 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
     ? { id: submittedId, status: "Pending" } : order.latestCorrection;
 
   return <div className="order-service-confirmation">
-    {order.cancelRequested && <p role="status">Cancellation awaiting manager review.</p>}
+    {order.cancelRequested && <p role="status">Cancellation · Reviewing</p>}
     {latestCorrection && <p role="status">{latestCorrection.status === "Pending" ? <>
       Correction awaiting manager review.{" "}
       <a href={`/manager/orders#correction-${latestCorrection.id}`} target="_blank" rel="noopener">Open manager review</a>
@@ -156,10 +156,7 @@ export function OrderServiceConfirmation({ order }: { order: RedesignOrder }) {
             <td>{status}</td>
             <td>{foodItem && !serviceOnHold && !["DRAFT", "CANCELLED", "VOIDED"].includes(order.status)
               ? <button type="button" disabled={busy || !!open} aria-label={`Cancel ${item.name}`}
-                onClick={() => {
-                  setMessage(""); setCancelVerificationRequired(false);
-                  selectCancellation(`Cancel ${item.name}`, item.id);
-                }}>Cancel</button>
+                onClick={() => selectCancellation(`Cancel ${item.name}`, item.id)}>Cancel</button>
               : active && pending.includes(item) ? <button type="button" disabled={busy || !!open} aria-label={`Cancel ${item.name}`}
                 onClick={() => select("CANCEL_DRINK", `Cancel ${item.name}`, item.id)}>Cancel</button> : "—"}</td>
           </tr>;

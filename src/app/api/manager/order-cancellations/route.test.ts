@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const db = vi.hoisted(() => ({
   order: vi.fn(), updateOrder: vi.fn(), updateRequests: vi.fn(), pin: vi.fn(), audit: vi.fn(),
+  list: vi.fn(), findRequest: vi.fn(),
 }));
 vi.mock("@/lib/authorization", () => ({
   requireCashHandoverManager: async () => ({ id: "manager", propertyId: "hotel" }),
@@ -12,18 +13,24 @@ vi.mock("@/lib/staff-pin", () => ({ fourDigitPin: /^[0-9]{4}$/ }));
 vi.mock("@/lib/operational-events", () => ({
   emitOperationalEvents: vi.fn(), operationalAudience: () => [],
 }));
-vi.mock("@/lib/prisma", () => ({ prisma: {
-  $transaction: (run: (tx: unknown) => unknown) => run({
+const transaction = {
     user: { findFirst: async () => ({ id: "manager" }) },
     order: { findFirst: db.order, update: db.updateOrder },
     productionEvent: { findFirst: async () => null },
     auditLog: {
-      findFirst: async ({ where }: { where: { id?: string } }) => where.id ? { entityId: "order" } : null,
+      findFirst: db.findRequest, findUnique: async () => null,
       updateMany: db.updateRequests, create: db.audit,
     },
-  }),
+    notification: { create: async () => ({}) },
+};
+vi.mock("@/lib/prisma", () => ({ prisma: {
+  auditLog: { findMany: db.list },
+  $transaction: (run: (tx: unknown) => unknown) => run(transaction),
 } }));
 import { POST } from "./route";
+import { GET as reviewQueue } from "@/app/api/management/order-corrections/route";
+import { recordOrderCancellation } from "@/lib/order-cancellation";
+import type { Prisma } from "@prisma/client";
 
 const request = (decision = "APPROVE") => new Request("http://localhost/api/manager/order-cancellations", {
   method: "POST", body: JSON.stringify({ id: "request", decision, note: "Confirmed with staff", pin: "0000" }),
@@ -32,6 +39,7 @@ const request = (decision = "APPROVE") => new Request("http://localhost/api/mana
 beforeEach(() => {
   vi.clearAllMocks();
   db.pin.mockResolvedValue({ status: "VALID", pinVersion: 1 });
+  db.findRequest.mockImplementation(async ({ where }) => where.id ? { entityId: "order" } : null);
   db.order.mockResolvedValue({
     id: "order", reference: "ORD-1", status: "OPEN", productionTickets: [],
     debt: null, _count: { payments: 0, refunds: 0, productionEvents: 0 },
@@ -62,4 +70,45 @@ it("can reject a pending request without changing the order", async () => {
   expect((await POST(request("REJECT"))).status).toBe(200);
   expect(db.updateOrder).not.toHaveBeenCalled();
   expect(db.updateRequests).toHaveBeenCalledWith(expect.objectContaining({ data: { status: "Rejected" } }));
+});
+
+it("shows a submitted prepared order in the manager queue, deduplicates it, and resolves it after approval", async () => {
+  type Event = { id: string; action: string; status: string; entityId: string; createdAt: Date };
+  const events: Event[] = [];
+  db.order.mockResolvedValue({
+    id: "order", reference: "ORD-1", status: "SENT_TO_KITCHEN",
+    items: [{ id: "food" }], productionTickets: [{ department: "KITCHEN", status: "PREPARING" }],
+    _count: { payments: 0, refunds: 0 },
+  });
+  db.audit.mockImplementation(async ({ data }) => {
+    events.push({ id: "decision", ...data, createdAt: new Date() });
+  });
+  db.findRequest.mockImplementation(async ({ where }) => {
+    if (where.status !== "Pending") return null;
+    return events.find(event => event.status === "Pending" && (!where.id || event.id === where.id)) ?? null;
+  });
+  db.updateRequests.mockImplementation(async ({ data }) => {
+    const row = events.find(event => event.status === "Pending");
+    if (row) row.status = data.status;
+    return { count: Number(Boolean(row)) };
+  });
+  db.list.mockImplementation(async ({ where }) => events.filter(event =>
+    where.action.in.includes(event.action) && (!where.status || event.status === where.status)));
+
+  const submission = {
+    orderId: "order", propertyId: "hotel", userId: "employee", eventId: "request",
+    reason: "Guest no longer needs the meal", operationHash: "operation", attribution: {}, verified: true,
+  };
+  const tx = transaction as unknown as Prisma.TransactionClient;
+  expect(await recordOrderCancellation(tx, submission)).toMatchObject({ cancelled: false });
+  expect(await recordOrderCancellation(tx, { ...submission, eventId: "retry", verified: false })).toMatchObject({ duplicate: true });
+  const queue = new Request("http://localhost/api/management/order-corrections?portal=manager");
+  expect(await (await reviewQueue(queue)).json()).toMatchObject({ rows: [{
+    id: "request", reference: "ORD-1", wholeCancellation: true, outcome: "Pending",
+  }] });
+  expect(await (await POST(request())).json()).toEqual({ outcome: "Order cancelled." });
+  expect(db.updateOrder).toHaveBeenCalledWith({ where: { id: "order" }, data: { status: "CANCELLED" } });
+  expect(await (await reviewQueue(queue)).json()).toMatchObject({ rows: [{
+    id: "request", wholeCancellation: true, outcome: "Approved", decision: { requestId: "request" },
+  }] });
 });

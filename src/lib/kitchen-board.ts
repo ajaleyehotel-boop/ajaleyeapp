@@ -106,7 +106,10 @@ export async function getKitchenBoard(propertyId: string): Promise<KitchenBoardT
     take: 150,
   });
   const requests = tickets.length ? await prisma.auditLog.findMany({
-    where: { propertyId, entityType: "Order", action: "REQUEST_CANCELLATION", status: "Pending",
+    where: { propertyId, entityType: "Order", status: "Pending", OR: [
+        { action: "REQUEST_CANCELLATION" },
+        { action: "REQUEST_ORDER_EDIT", after: { path: ["foodCancellation"], equals: true } },
+      ],
       entityId: { in: tickets.flatMap(ticket => ticket.orderId ? [ticket.orderId] : []) } },
     select: { entityId: true },
   }) : [];

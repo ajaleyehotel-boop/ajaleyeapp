@@ -207,7 +207,7 @@ export function KitchenBoard({ tickets, products }: { tickets: KitchenBoardTicke
         <ol className="kitchen-progress" aria-label="Production progress">{stages.map((stage, index) => { const current = stages.indexOf(selected.stage as Stage), done = index < current, active = index === current; return <li key={stage} className={done ? "done" : active ? "active" : ""}><i>{done ? "✓" : index + 1}</i><span>{ticketStageLabel(selected, stage)}</span></li>; })}</ol>
         <div className="kitchen-order-context"><div><small>Original ordering server</small><strong>{selected.originalServer.name}</strong><span>{selected.originalServer.staffId ?? "Staff ID unavailable"}</span></div>{selected.currentServer && (selected.currentServer.staffId!==selected.originalServer.staffId||selected.currentServer.name!==selected.originalServer.name) && <div><small>Current assigned server</small><strong>{selected.currentServer.name}</strong><span>{selected.currentServer.staffId ?? "Staff ID unavailable"}</span></div>}<div><small>Service location</small><strong>{selected.location}</strong><span>{selected.outlet}</span></div></div>
         {selected.notes && <p className="kitchen-server-note"><Server size={16}/><b>Server note:</b> {selected.notes}</p>}
-        {selected.cancellationPending ? <p role="status">Cancellation awaiting manager review.</p> : stageAction}
+        {selected.cancellationPending ? <p role="status">Cancellation · Reviewing</p> : stageAction}
         {!selected.cancellationPending && <details className="kitchen-quantity-adjustment" key={selected.orderId}>
           <summary>Customer requested cancellation</summary>
           <form onSubmit={event => {
